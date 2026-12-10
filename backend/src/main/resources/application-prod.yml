@@ -1,0 +1,16 @@
+# Production profile: no seed data, strict defaults.
+spring:
+  flyway:
+    locations: classpath:db/migration
+  jpa:
+    hibernate:
+      ddl-auto: none
+
+app:
+  registration:
+    auto-approve: ${REGISTRATION_AUTO_APPROVE:false}
+
+logging:
+  level:
+    root: WARN
+    com.hireflow: INFO

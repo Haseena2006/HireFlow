@@ -1,0 +1,17 @@
+# Development profile: activates the demo data seed (db/seed) and relaxes registration.
+# NEVER enable this profile in production.
+spring:
+  flyway:
+    locations: classpath:db/migration,classpath:db/seed
+    # seed scripts are versioned V1000+ so they always run after the schema migrations
+    out-of-order: false
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:dev-only-secret-change-me-dev-only-secret-0123456789}
+  registration:
+    auto-approve: ${REGISTRATION_AUTO_APPROVE:true}
+
+logging:
+  level:
+    com.hireflow: DEBUG

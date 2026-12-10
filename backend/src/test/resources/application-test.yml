@@ -1,0 +1,23 @@
+# Integration tests run against a real PostgreSQL database (not an in-memory substitute) so that the
+# Flyway migrations, the exclusion constraint and the native analytics SQL are exercised for real.
+# Create it once:  CREATE DATABASE hireflow_test OWNER hireflow;   (see README)
+spring:
+  datasource:
+    url: ${TEST_DB_URL:jdbc:postgresql://localhost:5432/hireflow_test}
+    username: ${TEST_DB_USERNAME:hireflow}
+    password: ${TEST_DB_PASSWORD:hireflow}
+  flyway:
+    locations: classpath:db/migration
+    clean-disabled: false
+
+app:
+  timezone: UTC
+  jwt:
+    secret: test-secret-test-secret-test-secret-0123456789
+  upload:
+    dir: target/test-uploads
+  registration:
+    auto-approve: false
+  admin:
+    email: ""
+    password: ""
