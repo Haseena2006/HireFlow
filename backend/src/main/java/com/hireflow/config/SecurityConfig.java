@@ -1,3 +1,4 @@
+
 package com.hireflow.config;
 
 import com.hireflow.repository.UserRepository;
@@ -32,22 +33,70 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 public class SecurityConfig {
 
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http, JwtAuthenticationFilter jwtFilter,
-                                           RestAuthenticationEntryPoint entryPoint,
-                                           RestAccessDeniedHandler deniedHandler) throws Exception {
+    public SecurityFilterChain filterChain(
+            HttpSecurity http,
+            JwtAuthenticationFilter jwtFilter,
+            RestAuthenticationEntryPoint entryPoint,
+            RestAccessDeniedHandler deniedHandler
+    ) throws Exception {
+
         http
-                .csrf(AbstractHttpConfigurer::disable) // stateless bearer-token API, no cookies
+                .csrf(AbstractHttpConfigurer::disable)
                 .cors(Customizer.withDefaults())
-                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .exceptionHandling(e -> e.authenticationEntryPoint(entryPoint).accessDeniedHandler(deniedHandler))
+                .sessionManagement(s ->
+                        s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .exceptionHandling(e -> e
+                        .authenticationEntryPoint(entryPoint)
+                        .accessDeniedHandler(deniedHandler))
                 .headers(h -> h.frameOptions(f -> f.deny()))
                 .authorizeHttpRequests(a -> a
+
+                        // Allow preflight requests
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        .requestMatchers("/api/auth/login", "/api/auth/register").permitAll()
-                        .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
+
+                        // Public authentication APIs
+                        .requestMatchers(
+                                "/api/auth/login",
+                                "/api/auth/register"
+                        ).permitAll()
+
+                        // Public health endpoint
+                        .requestMatchers(
+                                "/actuator/health",
+                                "/actuator/health/**"
+                        ).permitAll()
+
+                        // React frontend entry point and static assets
+                        .requestMatchers(
+                                "/",
+                                "/index.html",
+                                "/favicon.ico",
+                                "/assets/**",
+                                "/static/**",
+                                "/*.js",
+                                "/*.css",
+                                "/*.svg",
+                                "/*.png",
+                                "/*.jpg",
+                                "/*.jpeg",
+                                "/*.webp",
+                                "/*.ico",
+                                "/*.woff",
+                                "/*.woff2",
+                                "/*.ttf"
+                        ).permitAll()
+
+                        // All backend APIs require authentication
                         .requestMatchers("/api/**").authenticated()
-                        .anyRequest().denyAll())
-                .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
+
+                        // Deny every other unmatched request
+                        .anyRequest().denyAll()
+                )
+                .addFilterBefore(
+                        jwtFilter,
+                        UsernamePasswordAuthenticationFilter.class
+                );
+
         return http.build();
     }
 
@@ -56,27 +105,47 @@ public class SecurityConfig {
         return new BCryptPasswordEncoder();
     }
 
-    /** Declared so Spring Boot does not generate a default in-memory user with a random password. */
+    /**
+     * Prevent Spring Boot from generating a default in-memory user.
+     */
     @Bean
     public UserDetailsService userDetailsService(UserRepository users) {
         return username -> users.findByEmailIgnoreCase(username)
                 .map(UserPrincipal::from)
-                .orElseThrow(() -> new UsernameNotFoundException("User not found"));
+                .orElseThrow(() ->
+                        new UsernameNotFoundException("User not found"));
     }
 
     @Bean
-    public CorsConfigurationSource corsConfigurationSource(AppProperties props) {
+    public CorsConfigurationSource corsConfigurationSource(
+            AppProperties props
+    ) {
         CorsConfiguration config = new CorsConfiguration();
-        List<String> origins = Arrays.stream(props.getCors().getAllowedOrigins().split(","))
-                .map(String::trim).filter(s -> !s.isEmpty()).toList();
+
+        List<String> origins = Arrays.stream(
+                        props.getCors().getAllowedOrigins().split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
+
         config.setAllowedOrigins(origins);
-        config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
-        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept"));
-        config.setExposedHeaders(List.of("Content-Disposition"));
+        config.setAllowedMethods(
+                List.of("GET", "POST", "PUT", "DELETE", "OPTIONS")
+        );
+        config.setAllowedHeaders(
+                List.of("Authorization", "Content-Type", "Accept")
+        );
+        config.setExposedHeaders(
+                List.of("Content-Disposition")
+        );
         config.setAllowCredentials(false);
         config.setMaxAge(3600L);
-        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+
+        UrlBasedCorsConfigurationSource source =
+                new UrlBasedCorsConfigurationSource();
+
         source.registerCorsConfiguration("/**", config);
+
         return source;
     }
 }
