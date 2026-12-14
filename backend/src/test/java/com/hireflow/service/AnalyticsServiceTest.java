@@ -2,7 +2,6 @@ package com.hireflow.service;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 import com.hireflow.dto.AnalyticsDtos.*;
@@ -48,7 +47,6 @@ class AnalyticsServiceTest {
         assertEquals(30, overview.periodDays());
         assertSame(summary, overview.summary());
         assertEquals(4.4, overview.interviewOutcomes().averageRating());
-        // 30-day window ending today => starts 29 days earlier, at the start of that day in UTC
         verify(repository).summary(Instant.parse("2026-11-06T00:00:00Z"), LocalDate.of(2026, 12, 5));
         verify(repository).applicationsOverTime(LocalDate.of(2026, 11, 6), LocalDate.of(2026, 12, 5), "UTC");
     }

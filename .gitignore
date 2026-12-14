@@ -1,19 +1,27 @@
-
+# Environment variables and secrets
 .env
 .env.*
 !.env.example
+application-local.yml
+application-local.properties
 
-backend/target/
+# Java / Maven
+target/
 *.class
 
-frontend/node_modules/
-frontend/dist/
+# Node
+node_modules/
+dist/
+build/
 
+# IDE
 .idea/
 .vscode/
 *.iml
 
+# Logs
 *.log
 
+# OS
 .DS_Store
 Thumbs.db

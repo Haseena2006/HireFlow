@@ -1,10 +1,13 @@
+
 spring:
   application:
     name: hireflow
+
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/hireflow}
-    username: ${DB_USERNAME:hireflow}
-    password: ${DB_PASSWORD:hireflow@123}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+
   jpa:
     open-in-view: false
     hibernate:
@@ -13,13 +16,16 @@ spring:
       hibernate:
         jdbc.time_zone: UTC
         default_batch_fetch_size: 50
+
   flyway:
     enabled: true
     locations: classpath:db/migration
+
   servlet:
     multipart:
       max-file-size: 5MB
       max-request-size: 6MB
+
   jackson:
     default-property-inclusion: always
     serialization:
@@ -43,19 +49,25 @@ management:
 
 app:
   timezone: ${APP_TIMEZONE:UTC}
+
   jwt:
-    secret: ${JWT_SECRET:WETYNBERJK1234567890!@#$%^&*()DF}
+    secret: ${JWT_SECRET:}
     expiration-minutes: ${JWT_EXPIRATION_MINUTES:480}
+
   upload:
-    dir: ${FILE_UPLOAD_DIR:./uploads}
+    dir: ${FILE_UPLOAD_DIR:D:/HireFlow/uploads}
     max-size-bytes: 5242880
+
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+
   registration:
     auto-approve: ${REGISTRATION_AUTO_APPROVE:false}
+
   admin:
-    email: ${ADMIN_EMAIL:admin@gmail.com}
-    password: ${ADMIN_PASSWORD:hireflow@2026Admin}
+    email: ${ADMIN_EMAIL:}
+    password: ${ADMIN_PASSWORD:}
+
   reminders:
     job-closing-days: 3
 

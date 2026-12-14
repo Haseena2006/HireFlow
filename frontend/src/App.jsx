@@ -21,6 +21,7 @@ const Users = lazy(() => import('./pages/admin/Users'))
 const Settings = lazy(() => import('./pages/admin/Settings'))
 const Profile = lazy(() => import('./pages/Profile'))
 const Notifications = lazy(() => import('./pages/Notifications'))
+const Reports = lazy(() => import('./pages/Reports'))
 
 const STAFF = ['ADMIN', 'RECRUITER']
 
@@ -50,6 +51,7 @@ export default function App() {
           <Route path="settings" element={guard(<Settings />, ['ADMIN'])} />
           <Route path="profile" element={<Profile />} />
           <Route path="notifications" element={<Notifications />} />
+          <Route path="reports" element={guard(<Reports />, STAFF)} />
           <Route path="*" element={<Navigate to="dashboard" replace />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

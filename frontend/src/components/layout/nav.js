@@ -11,6 +11,7 @@ const ADMIN = [
   { to: '/app/pipeline', label: 'Pipeline', icon: KanbanSquare },
   { to: '/app/interviews', label: 'Interviews', icon: CalendarClock },
   { to: '/app/analytics', label: 'Analytics', icon: BarChart3 },
+  { to: '/app/reports', label: 'Reports', icon: BarChart3 },
   { to: '/app/notifications', label: 'Notifications', icon: Bell },
   { to: '/app/settings', label: 'Settings', icon: Settings },
 ]
@@ -22,6 +23,7 @@ const RECRUITER = [
   { to: '/app/pipeline', label: 'Pipeline', icon: KanbanSquare },
   { to: '/app/interviews', label: 'Interviews', icon: CalendarClock },
   { to: '/app/analytics', label: 'Analytics', icon: BarChart3 },
+  { to: '/app/reports', label: 'Reports', icon: BarChart3 },
   { to: '/app/notifications', label: 'Notifications', icon: Bell },
 ]
 const INTERVIEWER = [

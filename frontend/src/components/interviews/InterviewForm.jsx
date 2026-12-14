@@ -26,6 +26,8 @@ export default function InterviewForm({ open, mode = 'create', interview, applic
   const toast = useToast()
   const [picked, setPicked] = useState(application || null)
   const [interviewers, setInterviewers] = useState([])
+  const [interviewersLoading, setInterviewersLoading] = useState(false)
+  const [interviewersError, setInterviewersError] = useState(null)
   const [serverError, setServerError] = useState(null)
   const resched = mode === 'reschedule'
   const { register, handleSubmit, reset, setError, watch, formState: { errors, isSubmitting } } = useForm({
@@ -38,6 +40,8 @@ export default function InterviewForm({ open, mode = 'create', interview, applic
     if (!open) return
     setServerError(null)
     setPicked(application || null)
+    setInterviewersError(null)
+    setInterviewersLoading(true)
     if (resched && interview) {
       reset(blank({
         interviewerId: String(interview.interviewer.id), interviewDate: interview.interviewDate,
@@ -47,7 +51,13 @@ export default function InterviewForm({ open, mode = 'create', interview, applic
     } else {
       reset(blank(defaultDate ? { interviewDate: defaultDate } : {}))
     }
-    usersApi.lookup('INTERVIEWER').then(setInterviewers).catch(() => setInterviewers([]))
+    usersApi.lookup('INTERVIEWER')
+      .then((list) => { setInterviewers(list); setInterviewersLoading(false) })
+      .catch((err) => {
+        setInterviewers([])
+        setInterviewersLoading(false)
+        setInterviewersError(errorMessage(err))
+      })
   }, [open, resched, interview, application, defaultDate, reset])
 
   const onSubmit = async (v) => {
@@ -90,11 +100,15 @@ export default function InterviewForm({ open, mode = 'create', interview, applic
         {!resched && (
           <div className="sm:col-span-2"><span className="label">Application</span><ApplicationPicker value={picked} onChange={setPicked} /></div>
         )}
-        <Field label="Interviewer" error={e('interviewerId')} className="sm:col-span-2" htmlFor="interviewerId">
-          <Select id="interviewerId" error={errors.interviewerId} {...register('interviewerId')}>
+        <Field label="Interviewer" error={e('interviewerId') || interviewersError} className="sm:col-span-2" htmlFor="interviewerId">
+          <Select id="interviewerId" error={errors.interviewerId || interviewersError ? true : undefined} disabled={interviewersLoading} {...register('interviewerId')}>
             <option value="">Choose an interviewer</option>
-            {interviewers.map((u) => <option key={u.id} value={u.id}>{u.fullName}</option>)}
+            {interviewersLoading && <option disabled>Loading interviewers…</option>}
+            {!interviewersLoading && interviewers.length === 0 && <option disabled>No active interviewers available — create one in Users</option>}
+            {!interviewersLoading && interviewers.map((u) => <option key={u.id} value={u.id}>{u.fullName}</option>)}
           </Select>
+          {interviewersError && <p className="field-error" role="alert">{interviewersError}</p>}
+          {!interviewersLoading && interviewers.length === 0 && !interviewersError && <p className="text-muted mt-1 text-xs">Add an interviewer at <a href="/app/users" className="text-royal-500 hover:underline font-semibold">Users</a>.</p>}
         </Field>
         <Field label="Date" error={e('interviewDate')} htmlFor="interviewDate"><Input id="interviewDate" type="date" error={errors.interviewDate} {...register('interviewDate')} /></Field>
         <Field label="Type" error={e('type')} htmlFor="type">
