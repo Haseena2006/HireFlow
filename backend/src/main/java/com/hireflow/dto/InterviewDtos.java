@@ -1,5 +1,6 @@
 package com.hireflow.dto;
 
+import com.hireflow.domain.InterviewRound;
 import com.hireflow.domain.InterviewStatus;
 import com.hireflow.domain.InterviewType;
 import com.hireflow.domain.Recommendation;
@@ -26,6 +27,7 @@ public final class InterviewDtos {
             @NotNull LocalTime startTime,
             @NotNull LocalTime endTime,
             @NotNull InterviewType type,
+            @NotNull InterviewRound roundType,
             @Size(max = 500) String meetingLink,
             @Size(max = 255) String location,
             @Size(max = 4000) String notes) { }
@@ -58,6 +60,7 @@ public final class InterviewDtos {
     public record InterviewResponse(
             Long id, Long applicationId, PersonRef candidate, JobRef job, PersonRef interviewer, UserRef scheduledBy,
             LocalDate interviewDate, LocalTime startTime, LocalTime endTime, InterviewType type,
+            InterviewRound roundType,
             String meetingLink, String location, InterviewStatus status, String cancelReason, int rescheduleCount,
             String notes, FeedbackResponse feedback, Integer rating, Instant createdAt) { }
 

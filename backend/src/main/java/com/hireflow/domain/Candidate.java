@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -50,6 +51,31 @@ public class Candidate extends BaseEntity {
 
     @Column(name = "portfolio_url", length = 255)
     private String portfolioUrl;
+
+    @Column(name = "github_url", length = 255)
+    private String githubUrl;
+
+    @Column(length = 200)
+    private String headline;
+
+    @Column(name = "profile_photo_filename", length = 120)
+    private String profilePhotoFilename;
+
+    @Convert(converter = JsonMapListConverter.class)
+    @Column(name = "work_experience", nullable = false, columnDefinition = "text")
+    private List<Map<String, Object>> workExperience = new ArrayList<>();
+
+    @Convert(converter = JsonMapListConverter.class)
+    @Column(nullable = false, columnDefinition = "text")
+    private List<Map<String, Object>> projects = new ArrayList<>();
+
+    @Convert(converter = JsonMapListConverter.class)
+    @Column(nullable = false, columnDefinition = "text")
+    private List<Map<String, Object>> certifications = new ArrayList<>();
+
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_id", unique = true)
+    private User user;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "created_by")

@@ -2,6 +2,9 @@ package com.hireflow.domain;
 
 import jakarta.persistence.*;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -38,4 +41,18 @@ public class Application extends BaseEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "created_by")
     private User createdBy;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "resume_id")
+    private Resume resume;
+
+    @Column(name = "cover_letter", columnDefinition = "text")
+    private String coverLetter;
+
+    @Convert(converter = JsonMapListConverter.class)
+    @Column(name = "screening_answers", nullable = false, columnDefinition = "text")
+    private List<Map<String, Object>> screeningAnswers = new ArrayList<>();
+
+    @Column(name = "candidate_feedback", columnDefinition = "text")
+    private String candidateFeedback;
 }

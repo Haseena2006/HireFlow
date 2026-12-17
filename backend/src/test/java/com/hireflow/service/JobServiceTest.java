@@ -58,7 +58,7 @@ class JobServiceTest {
 
     private JobRequest request(BigDecimal min, BigDecimal max, LocalDate closing) {
         return new JobRequest("Java Developer", "Engineering", "Pune", EmploymentType.FULL_TIME, ExperienceLevel.MID,
-                min, max, "INR", "Build APIs", List.of("Java", "java", " Spring ", ""), "Resp", "Req", closing, null);
+                WorkMode.ONSITE, min, max, "INR", "Build APIs", List.of("Java", "java", " Spring ", ""), "Resp", "Req", closing, null);
     }
 
     private Job job(JobStatus status, Long recruiterId, LocalDate closing) {
@@ -84,6 +84,28 @@ class JobServiceTest {
         assertEquals(JobStatus.DRAFT, response.status());
         assertEquals(2L, response.recruiter().id());
         assertEquals(List.of("Java", "Spring"), response.requiredSkills()); // trimmed, de-duplicated, blanks dropped
+    }
+
+    @Test
+    void createdJobPersistsRemoteWorkMode() {
+        JobRequest remote = new JobRequest("Java Developer", "Engineering", "Pune", EmploymentType.FULL_TIME,
+                ExperienceLevel.MID, WorkMode.REMOTE, new BigDecimal("500000"), new BigDecimal("900000"),
+                "INR", "Build APIs", List.of("Java", "Spring"), "Resp", "Req",
+                LocalDate.of(2026, 12, 31), null);
+        JobResponse response = service.create(recruiter, remote);
+
+        assertEquals(WorkMode.REMOTE, response.workMode());
+    }
+
+    @Test
+    void createdJobPersistsHybridWorkMode() {
+        JobRequest hybrid = new JobRequest("Java Developer", "Engineering", "Pune", EmploymentType.FULL_TIME,
+                ExperienceLevel.MID, WorkMode.HYBRID, new BigDecimal("500000"), new BigDecimal("900000"),
+                "INR", "Build APIs", List.of("Java", "Spring"), "Resp", "Req",
+                LocalDate.of(2026, 12, 31), null);
+        JobResponse response = service.create(recruiter, hybrid);
+
+        assertEquals(WorkMode.HYBRID, response.workMode());
     }
 
     @Test

@@ -43,6 +43,10 @@ public class Interview extends BaseEntity {
     @Column(name = "interview_type", nullable = false, length = 10)
     private InterviewType type;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "round_type", nullable = false, length = 30)
+    private InterviewRound roundType = InterviewRound.TECHNICAL_ROUND_1;
+
     @Column(name = "meeting_link", length = 500)
     private String meetingLink;
 
@@ -58,6 +62,9 @@ public class Interview extends BaseEntity {
 
     @Column(name = "reschedule_count", nullable = false)
     private int rescheduleCount;
+
+    @Column(columnDefinition = "text")
+    private String instructions;
 
     @Column(columnDefinition = "text")
     private String notes;

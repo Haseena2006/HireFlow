@@ -44,7 +44,10 @@ abstract class IntegrationTestBase {
     void cleanDatabase() {
         jdbc.execute("TRUNCATE notifications, candidate_notes, interview_feedback, interviews, resumes, "
                 + "application_stage_history, applications, candidates, jobs, users RESTART IDENTITY CASCADE");
-        jdbc.update("UPDATE recruitment_stages SET active = TRUE, name = initcap(code)");
+        // Reset stages to the migration-defined active/inactive state: all active except
+        // INTERVIEW (deactivated by V4). Do not force all stages active, otherwise inactive
+        // stage filtering in the pipeline API cannot be tested.
+        jdbc.update("UPDATE recruitment_stages SET active = (code <> 'INTERVIEW'), name = initcap(code)");
     }
 
     protected User createUser(String email, RoleName role) {
@@ -97,7 +100,11 @@ abstract class IntegrationTestBase {
 
     protected static String jobJson(String title) {
         return "{\"title\":\"" + title + "\",\"department\":\"Engineering\",\"location\":\"Pune\","
-                + "\"employmentType\":\"FULL_TIME\",\"experienceLevel\":\"MID\",\"salaryMin\":800000,\"salaryMax\":1500000,"
+                + "\"workMode\":\"ONSITE\","
+                + "\"employmentType\":\"FULL_TIME\","
+                + "\"experienceLevel\":\"MID\","
+                + "\"salaryMin\":800000,"
+                + "\"salaryMax\":1500000,"
                 + "\"salaryCurrency\":\"INR\",\"description\":\"Build great APIs\",\"requiredSkills\":[\"Java\",\"Spring\"],"
                 + "\"responsibilities\":\"Own services\",\"requirements\":\"3+ years\"}";
     }

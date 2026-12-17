@@ -88,7 +88,7 @@ class HiringFlowIntegrationTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$[1].exitedAt").value(nullValue()));
 
         mvc.perform(get("/api/pipeline?jobId=" + jobId, recruiter))
-                .andExpect(jsonPath("$.columns", hasSize(7)))
+                .andExpect(jsonPath("$.columns", hasSize(9)))
                 .andExpect(jsonPath("$.columns[?(@.stage.code=='SCREENING')].count").value(contains(1)))
                 .andExpect(jsonPath("$.columns[?(@.stage.code=='APPLIED')].count").value(contains(0)))
                 .andExpect(jsonPath("$.columns[?(@.stage.code=='SCREENING')].cards[0].candidateName").value(contains("Asha Rao")));
@@ -99,7 +99,7 @@ class HiringFlowIntegrationTest extends IntegrationTestBase {
 
         // HIRED is terminal
         mvc.perform(put("/api/applications/" + applicationId + "/stage", recruiter, "{\"stage\":\"HIRED\"}")).andExpect(status().isOk());
-        mvc.perform(put("/api/applications/" + applicationId + "/stage", recruiter, "{\"stage\":\"INTERVIEW\"}")).andExpect(status().isConflict());
+        mvc.perform(put("/api/applications/" + applicationId + "/stage", recruiter, "{\"stage\":\"SELECTED\"}")).andExpect(status().isConflict());
     }
 
     @Test
@@ -166,7 +166,7 @@ class HiringFlowIntegrationTest extends IntegrationTestBase {
 
         mvc.perform(put("/api/stages/3", admin, "{\"name\":\"Shortlisted\",\"color\":\"#8b5cf6\",\"displayOrder\":3,\"active\":false}"))
                 .andExpect(status().isOk());
-        mvc.perform(get("/api/pipeline", recruiter)).andExpect(jsonPath("$.columns", hasSize(6)));
+        mvc.perform(get("/api/pipeline", recruiter)).andExpect(jsonPath("$.columns", hasSize(8)));
         mvc.perform(put("/api/applications/" + ids[1] + "/stage", recruiter, "{\"stage\":\"SHORTLISTED\"}")).andExpect(status().isBadRequest());
         mvc.perform(put("/api/stages/1", admin, "{\"name\":\"Applied\",\"color\":\"#64748b\",\"displayOrder\":1,\"active\":false}"))
                 .andExpect(status().isBadRequest()); // mandatory stage

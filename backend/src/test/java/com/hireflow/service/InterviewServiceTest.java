@@ -92,7 +92,7 @@ class InterviewServiceTest {
 
     private InterviewRequest request(LocalDate date, String start, String end) {
         return new InterviewRequest(1L, 7L, date, LocalTime.parse(start), LocalTime.parse(end), InterviewType.ONLINE,
-                "https://meet.example.com/abc", null, null);
+                InterviewRound.TECHNICAL_ROUND_1, "https://meet.example.com/abc", null, null);
     }
 
     private Interview scheduled(LocalDate date) {
@@ -126,6 +126,24 @@ class InterviewServiceTest {
     }
 
     @Test
+    void schedulingWithHRScreeningRoundPersistsRoundType() {
+        InterviewRequest hrScreening = new InterviewRequest(1L, 7L, nextWeek, LocalTime.of(10, 0), LocalTime.of(11, 0),
+                InterviewType.ONLINE, InterviewRound.HR_SCREENING, "https://meet.example.com/abc", null, null);
+        InterviewResponse response = service.schedule(recruiter, hrScreening);
+
+        assertEquals(InterviewRound.HR_SCREENING, response.roundType());
+    }
+
+    @Test
+    void schedulingWithFinalHRRoundPersistsRoundType() {
+        InterviewRequest finalHR = new InterviewRequest(1L, 7L, nextWeek, LocalTime.of(10, 0), LocalTime.of(11, 0),
+                InterviewType.ONLINE, InterviewRound.FINAL_HR_ROUND, "https://meet.example.com/abc", null, null);
+        InterviewResponse response = service.schedule(recruiter, finalHR);
+
+        assertEquals(InterviewRound.FINAL_HR_ROUND, response.roundType());
+    }
+
+    @Test
     void overlappingInterviewsForTheSameInterviewerAreRejected() {
         when(interviewRepository.existsConflict(7L, nextWeek, LocalTime.of(10, 30), LocalTime.of(11, 30),
                 InterviewStatus.SCHEDULED, 0L)).thenReturn(true);
@@ -156,7 +174,7 @@ class InterviewServiceTest {
         User notInterviewer = TestData.user(8L, "rec2@example.com", RoleName.RECRUITER);
         when(userRepository.findById(8L)).thenReturn(Optional.of(notInterviewer));
         InterviewRequest r = new InterviewRequest(1L, 8L, nextWeek, LocalTime.of(10, 0), LocalTime.of(11, 0),
-                InterviewType.PHONE, null, null, null);
+                InterviewType.PHONE, InterviewRound.TECHNICAL_ROUND_1, null, null, null);
         assertThrows(BadRequestException.class, () -> service.schedule(recruiter, r));
 
         interviewer.setEnabled(false);
@@ -166,7 +184,7 @@ class InterviewServiceTest {
     @Test
     void invalidMeetingLinksAreRejected() {
         InterviewRequest r = new InterviewRequest(1L, 7L, nextWeek, LocalTime.of(10, 0), LocalTime.of(11, 0),
-                InterviewType.ONLINE, "javascript:alert(1)", null, null);
+                InterviewType.ONLINE, InterviewRound.TECHNICAL_ROUND_1, "javascript:alert(1)", null, null);
         assertThrows(BadRequestException.class, () -> service.schedule(recruiter, r));
     }
 

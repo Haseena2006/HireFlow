@@ -117,6 +117,7 @@ public class InterviewServiceImpl implements InterviewService {
         interview.setStartTime(r.startTime());
         interview.setEndTime(r.endTime());
         interview.setType(r.type());
+        interview.setRoundType(r.roundType());
         applyContact(interview, r.type(), r.meetingLink(), r.location());
         interview.setNotes(blankToNull(r.notes()));
         interview = interviewRepository.save(interview);

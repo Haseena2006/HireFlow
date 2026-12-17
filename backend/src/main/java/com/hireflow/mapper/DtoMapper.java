@@ -56,11 +56,12 @@ public class DtoMapper {
     }
 
     public JobResponse job(Job j, long applicationCount) {
-        return new JobResponse(j.getId(), j.getTitle(), j.getDepartment(), j.getLocation(), j.getEmploymentType(),
-                j.getExperienceLevel(), j.getSalaryMin(), j.getSalaryMax(), j.getSalaryCurrency(), j.getDescription(),
-                j.getRequiredSkills(), j.getResponsibilities(), j.getRequirements(), j.getStatus(), j.getClosingDate(),
-                j.getPublishedAt(), j.getClosedAt(), j.getCreatedAt(), j.getUpdatedAt(), userRef(j.getRecruiter()),
-                applicationCount);
+        return new JobResponse(j.getId(), j.getTitle(), j.getDepartment(), j.getLocation(),
+                j.getWorkMode(),
+                j.getEmploymentType(), j.getExperienceLevel(), j.getSalaryMin(), j.getSalaryMax(), j.getSalaryCurrency(),
+                j.getDescription(), j.getRequiredSkills(), j.getResponsibilities(), j.getRequirements(), j.getStatus(),
+                j.getClosingDate(), j.getPublishedAt(), j.getClosedAt(), j.getCreatedAt(), j.getUpdatedAt(),
+                userRef(j.getRecruiter()), applicationCount);
     }
 
     public long secondsSince(Instant instant) {
@@ -116,6 +117,7 @@ public class DtoMapper {
                 new JobRef(a.getJob().getId(), a.getJob().getTitle(), a.getJob().getDepartment()),
                 new PersonRef(interviewer.getId(), interviewer.getFullName(), interviewer.getEmail()),
                 userRef(i.getScheduledBy()), i.getInterviewDate(), i.getStartTime(), i.getEndTime(), i.getType(),
+                i.getRoundType(),
                 i.getMeetingLink(), i.getLocation(), i.getStatus(), i.getCancelReason(), i.getRescheduleCount(),
                 i.getNotes(), feedback == null ? null : feedback(feedback),
                 feedback == null ? null : feedback.getOverallRating(), i.getCreatedAt());

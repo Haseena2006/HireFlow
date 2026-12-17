@@ -71,7 +71,7 @@ class RolePermissionsIntegrationTest extends IntegrationTestBase {
         mvc.perform(post("/api/interviews/1/feedback", recruiter, feedback)).andExpect(status().isForbidden());
         mvc.perform(post("/api/interviews/1/feedback", admin, feedback)).andExpect(status().isForbidden());
         mvc.perform(post("/api/interviews", interviewer,
-                "{\"applicationId\":1,\"interviewerId\":1,\"interviewDate\":\"2030-01-01\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"type\":\"PHONE\"}"))
+                "{\"applicationId\":1,\"interviewerId\":1,\"interviewDate\":\"2030-01-01\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"type\":\"PHONE\",\"roundType\":\"TECHNICAL_ROUND_1\"}"))
                 .andExpect(status().isForbidden());
     }
 

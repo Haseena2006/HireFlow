@@ -40,7 +40,7 @@ class InterviewIntegrationTest extends IntegrationTestBase {
     private String interviewJson(User interviewer, LocalDate date, String start, String end) {
         return "{\"applicationId\":" + applicationId + ",\"interviewerId\":" + interviewer.getId() + ",\"interviewDate\":\"" + date
                 + "\",\"startTime\":\"" + start + "\",\"endTime\":\"" + end + "\",\"type\":\"ONLINE\","
-                + "\"meetingLink\":\"https://meet.example.com/room-1\"}";
+                + "\"roundType\":\"TECHNICAL_ROUND_1\",\"meetingLink\":\"https://meet.example.com/room-1\"}";
     }
 
     private long schedule(User interviewer, LocalDate date, String start, String end) throws Exception {

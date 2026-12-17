@@ -38,6 +38,10 @@ public class Job extends BaseEntity {
     @Column(name = "experience_level", nullable = false, length = 20)
     private ExperienceLevel experienceLevel;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "work_mode", nullable = false, length = 20)
+    private WorkMode workMode = WorkMode.ONSITE;
+
     @Column(name = "salary_min", precision = 12, scale = 2)
     private BigDecimal salaryMin;
 
@@ -63,6 +67,10 @@ public class Job extends BaseEntity {
 
     @Column(columnDefinition = "text")
     private String requirements;
+
+    @Convert(converter = StringListConverter.class)
+    @Column(name = "screening_questions", nullable = false, columnDefinition = "text")
+    private List<String> screeningQuestions = new ArrayList<>();
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)

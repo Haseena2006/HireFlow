@@ -223,6 +223,7 @@ public class JobServiceImpl implements JobService {
         job.setLocation(r.location().trim());
         job.setEmploymentType(r.employmentType());
         job.setExperienceLevel(r.experienceLevel());
+        job.setWorkMode(r.workMode());
         job.setSalaryMin(r.salaryMin());
         job.setSalaryMax(r.salaryMax());
         job.setSalaryCurrency(r.salaryCurrency() == null ? "INR" : r.salaryCurrency());

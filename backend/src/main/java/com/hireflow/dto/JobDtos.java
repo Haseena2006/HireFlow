@@ -3,6 +3,7 @@ package com.hireflow.dto;
 import com.hireflow.domain.EmploymentType;
 import com.hireflow.domain.ExperienceLevel;
 import com.hireflow.domain.JobStatus;
+import com.hireflow.domain.WorkMode;
 import com.hireflow.dto.CommonDtos.UserRef;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
@@ -24,6 +25,7 @@ public final class JobDtos {
             @NotBlank @Size(max = 120) String location,
             @NotNull EmploymentType employmentType,
             @NotNull ExperienceLevel experienceLevel,
+            @NotNull WorkMode workMode,
             @DecimalMin("0") BigDecimal salaryMin,
             @DecimalMin("0") BigDecimal salaryMax,
             @Pattern(regexp = "^[A-Z]{3}$", message = "must be a 3-letter ISO currency code") String salaryCurrency,
@@ -36,6 +38,7 @@ public final class JobDtos {
 
     public record JobResponse(
             Long id, String title, String department, String location,
+            WorkMode workMode,
             EmploymentType employmentType, ExperienceLevel experienceLevel,
             BigDecimal salaryMin, BigDecimal salaryMax, String salaryCurrency,
             String description, List<String> requiredSkills, String responsibilities, String requirements,
