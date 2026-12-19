@@ -96,4 +96,19 @@ class UserServiceTest {
 
         assertThrows(BadRequestException.class, () -> service.changeStatus(admin, 2L, AccountStatus.REJECTED));
     }
+
+    @Test
+    void lookupFiltersByApprovedAndEnabledUsers() {
+        User active = TestData.user(5L, "sneha@example.com", RoleName.INTERVIEWER);
+        active.setFullName("Sneha Iyer");
+        active.setStatus(AccountStatus.APPROVED);
+        when(userRepository.findByRole_NameAndEnabledTrueAndStatusOrderByFullNameAsc(
+                RoleName.INTERVIEWER, AccountStatus.APPROVED)).thenReturn(java.util.List.of(active));
+
+        var list = service.lookup(RoleName.INTERVIEWER);
+
+        assertEquals(1, list.size());
+        assertEquals("Sneha Iyer", list.get(0).fullName());
+        assertEquals(RoleName.INTERVIEWER, list.get(0).role());
+    }
 }

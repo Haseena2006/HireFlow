@@ -1,7 +1,9 @@
 package com.hireflow.service.impl;
 
 import com.hireflow.domain.*;
+import com.hireflow.dto.ApplicationDtos.ApplicationHistoryBundle;
 import com.hireflow.dto.ApplicationDtos.ApplicationResponse;
+import com.hireflow.dto.ApplicationDtos.StageHistoryResponse;
 import com.hireflow.dto.CandidateDtos.*;
 import com.hireflow.dto.CommonDtos.PageResponse;
 import com.hireflow.exception.BadRequestException;
@@ -12,6 +14,7 @@ import com.hireflow.mapper.DtoMapper;
 import com.hireflow.repository.*;
 import com.hireflow.security.UserPrincipal;
 import com.hireflow.service.ApplicationService;
+import com.hireflow.service.AuditLogService;
 import com.hireflow.service.CandidateService;
 import com.hireflow.util.SpecUtil;
 import jakarta.persistence.criteria.Predicate;
@@ -21,7 +24,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.util.*;
 import java.util.stream.Collectors;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -29,7 +32,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-@RequiredArgsConstructor
 public class CandidateServiceImpl implements CandidateService {
 
     private final CandidateRepository candidateRepository;
@@ -38,10 +40,33 @@ public class CandidateServiceImpl implements CandidateService {
     private final ResumeRepository resumeRepository;
     private final NoteRepository noteRepository;
     private final InterviewRepository interviewRepository;
+    private final StageHistoryRepository stageHistoryRepository;
     private final UserRepository userRepository;
     private final ApplicationService applicationService;
     private final DtoMapper mapper;
     private final Clock clock;
+    private final AuditLogService auditLogService;
+
+    @Autowired
+    public CandidateServiceImpl(CandidateRepository candidateRepository, ApplicationRepository applicationRepository,
+                                JobRepository jobRepository, ResumeRepository resumeRepository,
+                                NoteRepository noteRepository, InterviewRepository interviewRepository,
+                                StageHistoryRepository stageHistoryRepository, UserRepository userRepository,
+                                ApplicationService applicationService, DtoMapper mapper, Clock clock,
+                                AuditLogService auditLogService) {
+        this.candidateRepository = candidateRepository;
+        this.applicationRepository = applicationRepository;
+        this.jobRepository = jobRepository;
+        this.resumeRepository = resumeRepository;
+        this.noteRepository = noteRepository;
+        this.interviewRepository = interviewRepository;
+        this.stageHistoryRepository = stageHistoryRepository;
+        this.userRepository = userRepository;
+        this.applicationService = applicationService;
+        this.mapper = mapper;
+        this.clock = clock;
+        this.auditLogService = auditLogService;
+    }
 
     @Override
     @Transactional(readOnly = true)
@@ -117,6 +142,7 @@ public class CandidateServiceImpl implements CandidateService {
         if (job != null) {
             applicationService.apply(candidate, job, actor);
         }
+        audit(actor, "CANDIDATE_CREATED", candidate.getId(), "Created candidate " + candidate.getFullName());
         return detail(candidate, actor);
     }
 
@@ -129,6 +155,7 @@ public class CandidateServiceImpl implements CandidateService {
             throw new ConflictException("Another candidate already uses this email");
         }
         apply(candidate, request, email);
+        audit(actor, "CANDIDATE_UPDATED", candidate.getId(), "Updated candidate " + candidate.getFullName());
         return detail(candidate, actor);
     }
 
@@ -156,7 +183,9 @@ public class CandidateServiceImpl implements CandidateService {
         note.setAuthor(userRepository.getReferenceById(actor.getId()));
         note.setContent(request.content().trim());
         note.setCreatedAt(clock.instant());
-        return mapper.note(noteRepository.save(note));
+        note = noteRepository.save(note);
+        audit(actor, "CANDIDATE_NOTE_ADDED", candidateId, "Added note on candidate " + candidate.getFullName());
+        return mapper.note(note);
     }
 
     @Override
@@ -166,7 +195,9 @@ public class CandidateServiceImpl implements CandidateService {
         if (!actor.isAdmin() && !note.getAuthor().getId().equals(actor.getId())) {
             throw new ForbiddenException("Only the author or an administrator can delete this note");
         }
+        Long candidateId = note.getCandidate().getId();
         noteRepository.delete(note);
+        audit(actor, "CANDIDATE_NOTE_DELETED", candidateId, "Deleted note #" + noteId);
     }
 
     // ------------------------------------------------------------------ helpers
@@ -185,6 +216,10 @@ public class CandidateServiceImpl implements CandidateService {
         c.setEducation(blankToNull(r.education()));
         c.setLinkedinUrl(blankToNull(r.linkedinUrl()));
         c.setPortfolioUrl(blankToNull(r.portfolioUrl()));
+        c.setHeadline(blankToNull(r.headline()));
+        c.setCurrentDesignation(blankToNull(r.currentDesignation()));
+        c.setPreviousCompany(blankToNull(r.previousCompany()));
+        c.setGithubUrl(blankToNull(r.githubUrl()));
     }
 
     private static String blankToNull(String s) {
@@ -208,10 +243,19 @@ public class CandidateServiceImpl implements CandidateService {
         for (int i = 0; i < resumes.size(); i++) {
             resumeDtos.add(mapper.resume(resumes.get(i), i == 0));
         }
+        List<ApplicationHistoryBundle> histories = new ArrayList<>();
+        for (Application app : applications) {
+            List<StageHistoryResponse> entries = stageHistoryRepository
+                    .findByApplicationIdOrderByEnteredAtAscIdAsc(app.getId()).stream()
+                    .map(mapper::history).toList();
+            histories.add(new ApplicationHistoryBundle(app.getId(), app.getJob().getTitle(), entries));
+        }
         return new CandidateDetailResponse(base.id(), base.fullName(), base.email(), base.phone(), base.location(),
                 base.skills(), base.experienceYears(), base.education(), base.linkedinUrl(), base.portfolioUrl(),
+                base.headline(), base.currentDesignation(), base.previousCompany(), base.githubUrl(),
+                c.getWorkExperience(), c.getProjects(), c.getCertifications(),
                 base.createdAt(), base.updatedAt(), base.applicationCount(), base.hasResume(),
-                base.currentApplication(), appDtos, resumeDtos);
+                base.currentApplication(), appDtos, resumeDtos, histories);
     }
 
     private CandidateResponse toResponse(Candidate c, List<Application> applications, boolean hasResume,
@@ -219,7 +263,14 @@ public class CandidateServiceImpl implements CandidateService {
         ApplicationSummary current = applications.isEmpty() ? null : mapper.applicationSummary(applications.get(0));
         return new CandidateResponse(c.getId(), c.getFullName(), restricted ? null : c.getEmail(),
                 restricted ? null : c.getPhone(), c.getLocation(), c.getSkills(), c.getExperienceYears(),
-                c.getEducation(), c.getLinkedinUrl(), c.getPortfolioUrl(), c.getCreatedAt(), c.getUpdatedAt(),
-                applications.size(), hasResume, current);
+                c.getEducation(), c.getLinkedinUrl(), c.getPortfolioUrl(), c.getHeadline(),
+                c.getCurrentDesignation(), c.getPreviousCompany(), c.getGithubUrl(),
+                c.getCreatedAt(), c.getUpdatedAt(), applications.size(), hasResume, current);
+    }
+
+    private void audit(UserPrincipal actor, String action, Long entityId, String summary) {
+        if (auditLogService != null) {
+            auditLogService.record(actor, action, "CANDIDATE", entityId, summary);
+        }
     }
 }

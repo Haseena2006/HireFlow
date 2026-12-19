@@ -12,13 +12,14 @@ import com.hireflow.repository.ApplicationRepository;
 import com.hireflow.repository.JobRepository;
 import com.hireflow.repository.UserRepository;
 import com.hireflow.security.UserPrincipal;
+import com.hireflow.service.AuditLogService;
 import com.hireflow.service.JobService;
 import com.hireflow.util.SpecUtil;
 import jakarta.persistence.criteria.Predicate;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.*;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -26,7 +27,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-@RequiredArgsConstructor
 public class JobServiceImpl implements JobService {
 
     private final JobRepository jobRepository;
@@ -34,6 +34,24 @@ public class JobServiceImpl implements JobService {
     private final UserRepository userRepository;
     private final DtoMapper mapper;
     private final Clock clock;
+    private final AuditLogService auditLogService;
+
+    public JobServiceImpl(JobRepository jobRepository, ApplicationRepository applicationRepository,
+                          UserRepository userRepository, DtoMapper mapper, Clock clock) {
+        this(jobRepository, applicationRepository, userRepository, mapper, clock, null);
+    }
+
+    @Autowired
+    public JobServiceImpl(JobRepository jobRepository, ApplicationRepository applicationRepository,
+                          UserRepository userRepository, DtoMapper mapper, Clock clock,
+                          AuditLogService auditLogService) {
+        this.jobRepository = jobRepository;
+        this.applicationRepository = applicationRepository;
+        this.userRepository = userRepository;
+        this.mapper = mapper;
+        this.clock = clock;
+        this.auditLogService = auditLogService;
+    }
 
     @Override
     @Transactional(readOnly = true)
@@ -86,7 +104,9 @@ public class JobServiceImpl implements JobService {
         apply(job, request);
         job.setStatus(JobStatus.DRAFT);
         job.setRecruiter(resolveRecruiter(actor, request.recruiterId()));
-        return toResponse(jobRepository.save(job));
+        job = jobRepository.save(job);
+        audit(actor, "JOB_CREATED", job.getId(), "Created job '" + job.getTitle() + "'");
+        return toResponse(job);
     }
 
     @Override
@@ -100,6 +120,7 @@ public class JobServiceImpl implements JobService {
         if (actor.isAdmin() && request.recruiterId() != null) {
             job.setRecruiter(resolveRecruiter(actor, request.recruiterId()));
         }
+        audit(actor, "JOB_UPDATED", job.getId(), "Updated job '" + job.getTitle() + "'");
         return toResponse(job);
     }
 
@@ -117,6 +138,7 @@ public class JobServiceImpl implements JobService {
         job.setStatus(JobStatus.PUBLISHED);
         job.setPublishedAt(clock.instant());
         job.setClosedAt(null);
+        audit(actor, "JOB_PUBLISHED", job.getId(), "Published job '" + job.getTitle() + "'");
         return toResponse(job);
     }
 
@@ -129,6 +151,7 @@ public class JobServiceImpl implements JobService {
             throw new ConflictException("Only published jobs can be paused");
         }
         job.setStatus(JobStatus.PAUSED);
+        audit(actor, "JOB_PAUSED", job.getId(), "Paused job '" + job.getTitle() + "'");
         return toResponse(job);
     }
 
@@ -142,6 +165,7 @@ public class JobServiceImpl implements JobService {
         }
         job.setStatus(JobStatus.CLOSED);
         job.setClosedAt(clock.instant());
+        audit(actor, "JOB_CLOSED", job.getId(), "Closed job '" + job.getTitle() + "'");
         return toResponse(job);
     }
 
@@ -153,7 +177,9 @@ public class JobServiceImpl implements JobService {
         if (applicationRepository.existsByJobId(id)) {
             throw new ConflictException("Jobs with applications cannot be deleted. Close the job instead");
         }
+        String title = job.getTitle();
         jobRepository.delete(job);
+        audit(actor, "JOB_DELETED", id, "Deleted job '" + title + "'");
     }
 
     @Override
@@ -202,7 +228,8 @@ public class JobServiceImpl implements JobService {
         }
         User user = userRepository.findById(recruiterId)
                 .orElseThrow(() -> new BadRequestException("Recruiter not found"));
-        if (!user.isEnabled() || user.getRoleName() == RoleName.INTERVIEWER) {
+        if (!user.isEnabled() || user.getRoleName() == RoleName.INTERVIEWER
+                || user.getRoleName() == RoleName.CANDIDATE) {
             throw new BadRequestException("The selected user cannot own jobs");
         }
         return user;
@@ -223,7 +250,7 @@ public class JobServiceImpl implements JobService {
         job.setLocation(r.location().trim());
         job.setEmploymentType(r.employmentType());
         job.setExperienceLevel(r.experienceLevel());
-        job.setWorkMode(r.workMode());
+        job.setWorkMode(r.workMode() != null ? r.workMode() : WorkMode.ONSITE);
         job.setSalaryMin(r.salaryMin());
         job.setSalaryMax(r.salaryMax());
         job.setSalaryCurrency(r.salaryCurrency() == null ? "INR" : r.salaryCurrency());
@@ -232,5 +259,11 @@ public class JobServiceImpl implements JobService {
         job.setResponsibilities(r.responsibilities());
         job.setRequirements(r.requirements());
         job.setClosingDate(r.closingDate());
+    }
+
+    private void audit(UserPrincipal actor, String action, Long entityId, String summary) {
+        if (auditLogService != null) {
+            auditLogService.record(actor, action, "JOB", entityId, summary);
+        }
     }
 }

@@ -13,12 +13,13 @@ import com.hireflow.mapper.DtoMapper;
 import com.hireflow.repository.RoleRepository;
 import com.hireflow.repository.UserRepository;
 import com.hireflow.security.UserPrincipal;
+import com.hireflow.service.AuditLogService;
 import com.hireflow.service.UserService;
 import com.hireflow.util.SpecUtil;
 import jakarta.persistence.criteria.Predicate;
 import java.util.ArrayList;
 import java.util.List;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -26,13 +27,28 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-@RequiredArgsConstructor
 public class UserServiceImpl implements UserService {
 
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
     private final DtoMapper mapper;
+    private final AuditLogService auditLogService;
+
+    public UserServiceImpl(UserRepository userRepository, RoleRepository roleRepository,
+                           PasswordEncoder passwordEncoder, DtoMapper mapper) {
+        this(userRepository, roleRepository, passwordEncoder, mapper, null);
+    }
+
+    @Autowired
+    public UserServiceImpl(UserRepository userRepository, RoleRepository roleRepository,
+                           PasswordEncoder passwordEncoder, DtoMapper mapper, AuditLogService auditLogService) {
+        this.userRepository = userRepository;
+        this.roleRepository = roleRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.mapper = mapper;
+        this.auditLogService = auditLogService;
+    }
 
     @Override
     @Transactional(readOnly = true)
@@ -75,7 +91,9 @@ public class UserServiceImpl implements UserService {
         user.setPasswordHash(passwordEncoder.encode(request.password()));
         user.setRole(roleRepository.findByName(request.role()).orElseThrow());
         applyStatus(user, targetStatus);
-        return mapper.user(userRepository.save(user));
+        user = userRepository.save(user);
+        audit(null, "USER_CREATED", user.getId(), "Created user " + user.getEmail() + " (" + user.getRoleName() + ")");
+        return mapper.user(user);
     }
 
     @Override
@@ -99,6 +117,8 @@ public class UserServiceImpl implements UserService {
         if (roleChanged || disabling) {
             user.setTokenVersion(user.getTokenVersion() + 1); // force re-authentication
         }
+        audit(actor, "USER_UPDATED", user.getId(),
+                "Updated user " + user.getEmail() + " -> role=" + user.getRoleName() + ", status=" + targetStatus);
         return mapper.user(user);
     }
 
@@ -118,6 +138,8 @@ public class UserServiceImpl implements UserService {
         if (revokingAccess) {
             user.setTokenVersion(user.getTokenVersion() + 1);
         }
+        audit(actor, "USER_STATUS_CHANGED", user.getId(),
+                "Changed status of " + user.getEmail() + " to " + targetStatus);
         return mapper.user(user);
     }
 
@@ -132,15 +154,23 @@ public class UserServiceImpl implements UserService {
         User user = userRepository.findById(id).orElseThrow(() -> new NotFoundException("User not found"));
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
         user.setTokenVersion(user.getTokenVersion() + 1);
+        audit(null, "USER_PASSWORD_RESET", user.getId(), "Reset password for " + user.getEmail());
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<UserLookup> lookup(RoleName role) {
         List<User> users = role == null
-                ? userRepository.findByEnabledTrueOrderByFullNameAsc()
-                : userRepository.findByRole_NameAndEnabledTrueOrderByFullNameAsc(role);
+                ? userRepository.findByEnabledTrueAndStatusOrderByFullNameAsc(AccountStatus.APPROVED)
+                : userRepository.findByRole_NameAndEnabledTrueAndStatusOrderByFullNameAsc(
+                        role, AccountStatus.APPROVED);
         return users.stream()
                 .map(u -> new UserLookup(u.getId(), u.getFullName(), u.getEmail(), u.getRoleName())).toList();
+    }
+
+    private void audit(UserPrincipal actor, String action, Long entityId, String summary) {
+        if (auditLogService != null) {
+            auditLogService.record(actor, action, "USER", entityId, summary);
+        }
     }
 }

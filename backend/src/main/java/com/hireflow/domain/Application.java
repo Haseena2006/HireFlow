@@ -55,4 +55,13 @@ public class Application extends BaseEntity {
 
     @Column(name = "candidate_feedback", columnDefinition = "text")
     private String candidateFeedback;
+
+    @Column(name = "on_hold", nullable = false)
+    private boolean onHold;
+
+    @Column(name = "hold_reason", length = 500)
+    private String holdReason;
+
+    @Column(name = "on_hold_at")
+    private Instant onHoldAt;
 }

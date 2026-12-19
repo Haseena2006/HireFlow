@@ -15,11 +15,12 @@ import com.hireflow.repository.RoleRepository;
 import com.hireflow.repository.UserRepository;
 import com.hireflow.security.JwtService;
 import com.hireflow.security.UserPrincipal;
+import com.hireflow.service.AuditLogService;
 import com.hireflow.service.AuthService;
 import java.time.Clock;
 import java.time.Instant;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -27,7 +28,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class AuthServiceImpl implements AuthService {
 
     /** Pre-computed BCrypt hash compared against when the email is unknown, to keep timing similar. */
@@ -40,6 +40,27 @@ public class AuthServiceImpl implements AuthService {
     private final DtoMapper mapper;
     private final AppProperties props;
     private final Clock clock;
+    private final AuditLogService auditLogService;
+
+    public AuthServiceImpl(UserRepository userRepository, RoleRepository roleRepository,
+                           PasswordEncoder passwordEncoder, JwtService jwtService, DtoMapper mapper,
+                           AppProperties props, Clock clock) {
+        this(userRepository, roleRepository, passwordEncoder, jwtService, mapper, props, clock, null);
+    }
+
+    @Autowired
+    public AuthServiceImpl(UserRepository userRepository, RoleRepository roleRepository,
+                           PasswordEncoder passwordEncoder, JwtService jwtService, DtoMapper mapper,
+                           AppProperties props, Clock clock, AuditLogService auditLogService) {
+        this.userRepository = userRepository;
+        this.roleRepository = roleRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.jwtService = jwtService;
+        this.mapper = mapper;
+        this.props = props;
+        this.clock = clock;
+        this.auditLogService = auditLogService;
+    }
 
     @Override
     @Transactional
@@ -60,6 +81,11 @@ public class AuthServiceImpl implements AuthService {
         user.setEnabled(approved);
         user.setStatus(approved ? AccountStatus.APPROVED : AccountStatus.PENDING);
         user = userRepository.save(user);
+        if (auditLogService != null) {
+            auditLogService.record(user.getId(), user.getEmail(), user.getRoleName().name(),
+                    "USER_REGISTERED", "USER", user.getId(),
+                    "Registered " + user.getEmail() + " (" + user.getRoleName() + ", status=" + user.getStatus() + ")");
+        }
         String message = approved
                 ? "Account created. You can sign in now."
                 : "Account created. An administrator must approve it before you can sign in.";
@@ -93,6 +119,10 @@ public class AuthServiceImpl implements AuthService {
         user.setLastLoginAt(clock.instant());
         Instant expiresAt = jwtService.expiryFromNow();
         String token = jwtService.generateToken(user, expiresAt);
+        if (auditLogService != null) {
+            auditLogService.record(user.getId(), user.getEmail(), user.getRoleName().name(),
+                    "USER_LOGIN", "USER", user.getId(), "Signed in: " + user.getEmail());
+        }
         return new LoginResponse(token, "Bearer", expiresAt, mapper.user(user));
     }
 

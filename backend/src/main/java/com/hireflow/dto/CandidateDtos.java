@@ -11,6 +11,7 @@ import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 public final class CandidateDtos {
 
@@ -28,23 +29,45 @@ public final class CandidateDtos {
             @Size(max = 255) String education,
             @Size(max = 255) @Pattern(regexp = URL_REGEX, message = "must be an http(s) URL") String linkedinUrl,
             @Size(max = 255) @Pattern(regexp = URL_REGEX, message = "must be an http(s) URL") String portfolioUrl,
-            Long jobId) { }
+            Long jobId,
+            @Size(max = 200) String headline,
+            @Size(max = 160) String currentDesignation,
+            @Size(max = 160) String previousCompany,
+            @Size(max = 255) @Pattern(regexp = URL_REGEX, message = "must be an http(s) URL") String githubUrl) {
+
+        public CandidateRequest(String fullName, String email, String phone, String location, List<String> skills,
+                                BigDecimal experienceYears, String education, String linkedinUrl,
+                                String portfolioUrl, Long jobId) {
+            this(fullName, email, phone, location, skills, experienceYears, education, linkedinUrl, portfolioUrl,
+                    jobId, null, null, null, null);
+        }
+    }
 
     public record ApplicationSummary(Long id, Long jobId, String jobTitle, StageRef stage,
-                                     Instant appliedAt, Instant stageEnteredAt) { }
+                                     Instant appliedAt, Instant stageEnteredAt, boolean onHold) {
+        public ApplicationSummary(Long id, Long jobId, String jobTitle, StageRef stage,
+                                  Instant appliedAt, Instant stageEnteredAt) {
+            this(id, jobId, jobTitle, stage, appliedAt, stageEnteredAt, false);
+        }
+    }
 
     public record CandidateResponse(
             Long id, String fullName, String email, String phone, String location, List<String> skills,
             BigDecimal experienceYears, String education, String linkedinUrl, String portfolioUrl,
+            String headline, String currentDesignation, String previousCompany, String githubUrl,
             Instant createdAt, Instant updatedAt, long applicationCount, boolean hasResume,
             ApplicationSummary currentApplication) { }
 
     public record CandidateDetailResponse(
             Long id, String fullName, String email, String phone, String location, List<String> skills,
             BigDecimal experienceYears, String education, String linkedinUrl, String portfolioUrl,
+            String headline, String currentDesignation, String previousCompany, String githubUrl,
+            List<Map<String, Object>> workExperience, List<Map<String, Object>> projects,
+            List<Map<String, Object>> certifications,
             Instant createdAt, Instant updatedAt, long applicationCount, boolean hasResume,
             ApplicationSummary currentApplication,
-            List<ApplicationDtos.ApplicationResponse> applications, List<ResumeResponse> resumes) { }
+            List<ApplicationDtos.ApplicationResponse> applications, List<ResumeResponse> resumes,
+            List<ApplicationDtos.ApplicationHistoryBundle> stageHistories) { }
 
     public record NoteRequest(@NotBlank @Size(max = 4000) String content, Long applicationId) { }
 

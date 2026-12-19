@@ -28,5 +28,9 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
 
     List<User> findByRole_NameAndEnabledTrueOrderByFullNameAsc(RoleName name);
 
+    List<User> findByEnabledTrueAndStatusOrderByFullNameAsc(AccountStatus status);
+
+    List<User> findByRole_NameAndEnabledTrueAndStatusOrderByFullNameAsc(RoleName name, AccountStatus status);
+
     List<User> findByRole_NameAndEnabledTrue(RoleName name);
 }

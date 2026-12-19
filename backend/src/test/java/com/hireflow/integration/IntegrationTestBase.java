@@ -1,6 +1,7 @@
 package com.hireflow.integration;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.hireflow.domain.AccountStatus;
 import com.hireflow.domain.RoleName;
 import com.hireflow.domain.User;
 import com.hireflow.repository.RoleRepository;
@@ -42,12 +43,18 @@ abstract class IntegrationTestBase {
 
     @BeforeEach
     void cleanDatabase() {
-        jdbc.execute("TRUNCATE notifications, candidate_notes, interview_feedback, interviews, resumes, "
+        jdbc.execute("TRUNCATE audit_logs, notifications, candidate_notes, interview_feedback, interviews, resumes, "
                 + "application_stage_history, applications, candidates, jobs, users RESTART IDENTITY CASCADE");
-        // Reset stages to the migration-defined active/inactive state: all active except
-        // INTERVIEW (deactivated by V4). Do not force all stages active, otherwise inactive
-        // stage filtering in the pipeline API cannot be tested.
-        jdbc.update("UPDATE recruitment_stages SET active = (code <> 'INTERVIEW'), name = initcap(code)");
+        jdbc.update("UPDATE recruitment_stages SET active = (code NOT IN ('INTERVIEW_SCHEDULED', 'INTERVIEW_COMPLETED', 'ON_HOLD')), "
+                + "name = CASE code "
+                + "WHEN 'APPLIED' THEN 'Applied' "
+                + "WHEN 'SCREENING' THEN 'Screening' "
+                + "WHEN 'SHORTLISTED' THEN 'Shortlisted' "
+                + "WHEN 'INTERVIEW' THEN 'Interview' "
+                + "WHEN 'SELECTED' THEN 'Selected' "
+                + "WHEN 'REJECTED' THEN 'Rejected' "
+                + "WHEN 'HIRED' THEN 'Hired' "
+                + "ELSE initcap(replace(code, '_', ' ')) END");
     }
 
     protected User createUser(String email, RoleName role) {
@@ -61,6 +68,7 @@ abstract class IntegrationTestBase {
         u.setPasswordHash(encoder.encode(PASSWORD));
         u.setRole(roles.findByName(role).orElseThrow());
         u.setEnabled(enabled);
+        u.setStatus(enabled ? AccountStatus.APPROVED : AccountStatus.DISABLED);
         return users.saveAndFlush(u);
     }
 
@@ -111,7 +119,9 @@ abstract class IntegrationTestBase {
 
     protected static String candidateJson(String email, Long jobId) {
         return "{\"fullName\":\"Asha Rao\",\"email\":\"" + email + "\",\"phone\":\"+91 9876543210\",\"location\":\"Pune\","
-                + "\"skills\":[\"Java\",\"SQL\"],\"experienceYears\":3.5,\"education\":\"B.Tech\""
+                + "\"skills\":[\"Java\",\"SQL\"],\"experienceYears\":3.5,\"education\":\"B.Tech\","
+                + "\"currentDesignation\":\"Software Engineer\",\"previousCompany\":\"Acme Corp\","
+                + "\"githubUrl\":\"https://github.com/asha\""
                 + (jobId == null ? "" : ",\"jobId\":" + jobId) + "}";
     }
 

@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.hireflow.TestData;
+import com.hireflow.domain.AccountStatus;
 import com.hireflow.domain.RoleName;
 import com.hireflow.domain.User;
 import java.time.LocalDate;
@@ -40,7 +41,8 @@ class InterviewIntegrationTest extends IntegrationTestBase {
     private String interviewJson(User interviewer, LocalDate date, String start, String end) {
         return "{\"applicationId\":" + applicationId + ",\"interviewerId\":" + interviewer.getId() + ",\"interviewDate\":\"" + date
                 + "\",\"startTime\":\"" + start + "\",\"endTime\":\"" + end + "\",\"type\":\"ONLINE\","
-                + "\"roundType\":\"TECHNICAL_ROUND_1\",\"meetingLink\":\"https://meet.example.com/room-1\"}";
+                + "\"roundType\":\"TECHNICAL_ROUND_1\",\"meetingLink\":\"https://meet.example.com/room-1\","
+                + "\"instructions\":\"Bring system design notes\"}";
     }
 
     private long schedule(User interviewer, LocalDate date, String start, String end) throws Exception {
@@ -89,8 +91,9 @@ class InterviewIntegrationTest extends IntegrationTestBase {
                 "{\"interviewDate\":\"" + day.plusDays(1) + "\",\"startTime\":\"14:30\",\"endTime\":\"15:30\"}")).andExpect(status().isConflict());
 
         mvc.perform(put("/api/interviews/" + id + "/reschedule", recruiter,
-                "{\"interviewDate\":\"" + day.plusDays(2) + "\",\"startTime\":\"14:00\",\"endTime\":\"15:00\",\"reason\":\"Panel clash\"}"))
+                "{\"interviewDate\":\"" + day.plusDays(2) + "\",\"startTime\":\"14:00\",\"endTime\":\"15:00\",\"roundType\":\"MANAGERIAL_ROUND\",\"reason\":\"Panel clash\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.rescheduleCount").value(1))
+                .andExpect(jsonPath("$.roundType").value("MANAGERIAL_ROUND"))
                 .andExpect(jsonPath("$.interviewDate").value(day.plusDays(2).toString()));
         mvc.perform(get("/api/notifications/unread-count", interviewer1)).andExpect(jsonPath("$.count").value(3)); // 2 assigned + 1 rescheduled
 
@@ -106,7 +109,8 @@ class InterviewIntegrationTest extends IntegrationTestBase {
 
         mvc.perform(get("/api/interviews", interviewer1)).andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.content[0].candidate.email").value(nullValue()))
-                .andExpect(jsonPath("$.content[0].candidate.fullName").value("Asha Rao"));
+                .andExpect(jsonPath("$.content[0].candidate.fullName").value("Asha Rao"))
+                .andExpect(jsonPath("$.content[0].instructions").value("Bring system design notes"));
         mvc.perform(get("/api/interviews", interviewer2)).andExpect(jsonPath("$.totalElements").value(0));
         mvc.perform(get("/api/interviews/" + mine, interviewer1)).andExpect(status().isOk());
         mvc.perform(get("/api/interviews/" + mine, interviewer2)).andExpect(status().isForbidden());
@@ -162,6 +166,11 @@ class InterviewIntegrationTest extends IntegrationTestBase {
         mvc.perform(get("/api/interviews/" + past + "/feedback", recruiter)).andExpect(status().isOk());
         mvc.perform(get("/api/interviews/" + future + "/feedback", recruiter)).andExpect(status().isNotFound());
 
+        // bucket filter splits Upcoming, Completed, Cancelled cleanly
+        mvc.perform(get("/api/interviews?bucket=UPCOMING", recruiter)).andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(get("/api/interviews?bucket=COMPLETED", recruiter)).andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(get("/api/interviews?bucket=CANCELLED", recruiter)).andExpect(jsonPath("$.totalElements").value(0));
+
         // the scheduling recruiter is notified
         mvc.perform(get("/api/notifications?unread=true", recruiter))
                 .andExpect(jsonPath("$.content[?(@.type=='FEEDBACK_SUBMITTED')]", hasSize(1)));
@@ -183,6 +192,20 @@ class InterviewIntegrationTest extends IntegrationTestBase {
         mvc.perform(post("/api/notifications/read-all", interviewer1, "")).andExpect(jsonPath("$.updated").value(1));
         mvc.perform(get("/api/notifications?unread=true", interviewer1)).andExpect(jsonPath("$.totalElements").value(0));
         mvc.perform(get("/api/notifications", interviewer1)).andExpect(jsonPath("$.totalElements").value(2));
+    }
+
+    @Test
+    void lookupReturnsOnlyApprovedActiveInterviewers() throws Exception {
+        User pending = createUser("pending-iv@example.com", RoleName.INTERVIEWER, false);
+        pending.setStatus(AccountStatus.PENDING);
+        users.saveAndFlush(pending);
+
+        mvc.perform(get("/api/users/lookup?role=INTERVIEWER", recruiter))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[*].role", everyItem(is("INTERVIEWER"))))
+                .andExpect(jsonPath("$[*].email", not(hasItem("pending-iv@example.com"))))
+                .andExpect(jsonPath("$[*].email", not(hasItem("rec@example.com"))));
     }
 
     @Test

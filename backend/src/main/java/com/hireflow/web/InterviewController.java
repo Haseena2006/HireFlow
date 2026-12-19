@@ -1,5 +1,6 @@
 package com.hireflow.web;
 
+import com.hireflow.domain.InterviewRound;
 import com.hireflow.domain.InterviewStatus;
 import com.hireflow.dto.CommonDtos.PageResponse;
 import com.hireflow.dto.InterviewDtos.*;
@@ -32,14 +33,17 @@ public class InterviewController {
     public PageResponse<InterviewResponse> list(
             @AuthenticationPrincipal UserPrincipal actor,
             @RequestParam(required = false) InterviewStatus status,
+            @RequestParam(required = false) String bucket,
             @RequestParam(required = false) Long interviewerId,
             @RequestParam(required = false) Long candidateId,
+            @RequestParam(required = false) InterviewRound roundType,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(required = false) String sort) {
-        return interviewService.list(actor, status, interviewerId, candidateId, from, to,
+        return interviewService.list(actor, status, bucket, interviewerId, candidateId, roundType, from, to, q,
                 PageUtil.of(page, size, sort, SORT_FIELDS, "interviewDate", Sort.Direction.DESC));
     }
 

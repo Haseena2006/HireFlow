@@ -58,6 +58,12 @@ public class Candidate extends BaseEntity {
     @Column(length = 200)
     private String headline;
 
+    @Column(name = "current_designation", length = 160)
+    private String currentDesignation;
+
+    @Column(name = "previous_company", length = 160)
+    private String previousCompany;
+
     @Column(name = "profile_photo_filename", length = 120)
     private String profilePhotoFilename;
 

@@ -30,7 +30,16 @@ public final class InterviewDtos {
             @NotNull InterviewRound roundType,
             @Size(max = 500) String meetingLink,
             @Size(max = 255) String location,
-            @Size(max = 4000) String notes) { }
+            @Size(max = 4000) String notes,
+            @Size(max = 4000) String instructions) {
+
+        public InterviewRequest(Long applicationId, Long interviewerId, LocalDate interviewDate, LocalTime startTime,
+                                LocalTime endTime, InterviewType type, InterviewRound roundType, String meetingLink,
+                                String location, String notes) {
+            this(applicationId, interviewerId, interviewDate, startTime, endTime, type, roundType,
+                    meetingLink, location, notes, null);
+        }
+    }
 
     public record RescheduleRequest(
             @NotNull LocalDate interviewDate,
@@ -39,7 +48,18 @@ public final class InterviewDtos {
             Long interviewerId,
             @Size(max = 500) String meetingLink,
             @Size(max = 255) String location,
-            @Size(max = 500) String reason) { }
+            @Size(max = 500) String reason,
+            InterviewRound roundType,
+            InterviewType type,
+            @Size(max = 4000) String notes,
+            @Size(max = 4000) String instructions) {
+
+        public RescheduleRequest(LocalDate interviewDate, LocalTime startTime, LocalTime endTime, Long interviewerId,
+                                 String meetingLink, String location, String reason) {
+            this(interviewDate, startTime, endTime, interviewerId, meetingLink, location, reason,
+                    null, null, null, null);
+        }
+    }
 
     public record CancelRequest(@NotBlank @Size(max = 500) String reason) { }
 
@@ -62,7 +82,11 @@ public final class InterviewDtos {
             LocalDate interviewDate, LocalTime startTime, LocalTime endTime, InterviewType type,
             InterviewRound roundType,
             String meetingLink, String location, InterviewStatus status, String cancelReason, int rescheduleCount,
-            String notes, FeedbackResponse feedback, Integer rating, Instant createdAt) { }
+            String notes, String instructions, FeedbackResponse feedback, Integer rating, Instant createdAt) { }
 
-    public record InterviewSummary(long upcoming, long today, long pendingFeedback, long completed) { }
+    public record InterviewSummary(long upcoming, long today, long pendingFeedback, long completed, long cancelled) {
+        public InterviewSummary(long upcoming, long today, long pendingFeedback, long completed) {
+            this(upcoming, today, pendingFeedback, completed, 0L);
+        }
+    }
 }

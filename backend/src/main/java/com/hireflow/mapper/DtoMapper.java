@@ -71,19 +71,19 @@ public class DtoMapper {
     public ApplicationResponse application(Application a, boolean includeEmail) {
         return new ApplicationResponse(a.getId(), candidateRef(a.getCandidate(), includeEmail), jobRef(a.getJob()),
                 stageRef(a.getStage()), a.getAppliedAt(), a.getStageEnteredAt(), secondsSince(a.getStageEnteredAt()),
-                userRef(a.getJob().getRecruiter()));
+                userRef(a.getJob().getRecruiter()), a.isOnHold(), a.getHoldReason(), a.getOnHoldAt());
     }
 
     public ApplicationSummary applicationSummary(Application a) {
         return new ApplicationSummary(a.getId(), a.getJob().getId(), a.getJob().getTitle(), stageRef(a.getStage()),
-                a.getAppliedAt(), a.getStageEnteredAt());
+                a.getAppliedAt(), a.getStageEnteredAt(), a.isOnHold());
     }
 
     public PipelineCard pipelineCard(Application a) {
         Candidate c = a.getCandidate();
         return new PipelineCard(a.getId(), c.getId(), c.getFullName(), c.getEmail(), c.getLocation(), c.getSkills(),
                 a.getJob().getId(), a.getJob().getTitle(), userRef(a.getJob().getRecruiter()), a.getAppliedAt(),
-                a.getStageEnteredAt(), secondsSince(a.getStageEnteredAt()));
+                a.getStageEnteredAt(), secondsSince(a.getStageEnteredAt()), a.isOnHold(), a.getHoldReason());
     }
 
     public StageHistoryResponse history(ApplicationStageHistory h) {
@@ -119,7 +119,7 @@ public class DtoMapper {
                 userRef(i.getScheduledBy()), i.getInterviewDate(), i.getStartTime(), i.getEndTime(), i.getType(),
                 i.getRoundType(),
                 i.getMeetingLink(), i.getLocation(), i.getStatus(), i.getCancelReason(), i.getRescheduleCount(),
-                i.getNotes(), feedback == null ? null : feedback(feedback),
+                i.getNotes(), i.getInstructions(), feedback == null ? null : feedback(feedback),
                 feedback == null ? null : feedback.getOverallRating(), i.getCreatedAt());
     }
 

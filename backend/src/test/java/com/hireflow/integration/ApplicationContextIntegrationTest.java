@@ -29,9 +29,10 @@ class ApplicationContextIntegrationTest extends IntegrationTestBase {
     void flywayCreatedTheSchemaAndReferenceData() {
         assertEquals(4, jdbc.queryForObject("SELECT count(*) FROM roles", Integer.class));
         assertEquals(10, jdbc.queryForObject("SELECT count(*) FROM recruitment_stages", Integer.class));
+        assertEquals(7, jdbc.queryForObject("SELECT count(*) FROM recruitment_stages WHERE active", Integer.class));
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM users WHERE email LIKE '%@hireflow.dev'", Integer.class),
                 "demo accounts must never be present outside the dev profile");
-        assertEquals(4, jdbc.queryForObject("SELECT count(*) FROM flyway_schema_history WHERE success", Integer.class));
+        assertEquals(5, jdbc.queryForObject("SELECT count(*) FROM flyway_schema_history WHERE success", Integer.class));
     }
 
     @Test

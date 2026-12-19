@@ -30,10 +30,13 @@ class RolePermissionsIntegrationTest extends IntegrationTestBase {
     void userManagementAndStageConfigurationAreAdminOnly() throws Exception {
         mvc.perform(get("/api/users", admin)).andExpect(status().isOk());
         mvc.perform(get("/api/admin/overview", admin)).andExpect(status().isOk());
+        mvc.perform(get("/api/admin/audit-logs", admin)).andExpect(status().isOk());
         mvc.perform(get("/api/users", recruiter)).andExpect(status().isForbidden());
         mvc.perform(get("/api/users", interviewer)).andExpect(status().isForbidden());
         mvc.perform(get("/api/admin/overview", recruiter)).andExpect(status().isForbidden());
         mvc.perform(get("/api/admin/overview", interviewer)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/admin/audit-logs", recruiter)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/admin/audit-logs", interviewer)).andExpect(status().isForbidden());
         mvc.perform(post("/api/users/1/approve", recruiter, "")).andExpect(status().isForbidden());
         mvc.perform(post("/api/users/1/reject", interviewer, "")).andExpect(status().isForbidden());
         mvc.perform(post("/api/users/1/disable", recruiter, "")).andExpect(status().isForbidden());

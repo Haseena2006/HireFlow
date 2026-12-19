@@ -35,11 +35,12 @@ public class ApplicationController {
     @GetMapping("/applications")
     public PageResponse<ApplicationResponse> list(@RequestParam(required = false) Long jobId,
                                                   @RequestParam(required = false) String stage,
+                                                  @RequestParam(required = false) Boolean onHold,
                                                   @RequestParam(required = false) String q,
                                                   @RequestParam(defaultValue = "0") int page,
                                                   @RequestParam(defaultValue = "10") int size,
                                                   @RequestParam(required = false) String sort) {
-        return applicationService.list(jobId, stage, q,
+        return applicationService.list(jobId, stage, onHold, q,
                 PageUtil.of(page, size, sort, SORT_FIELDS, "appliedAt", Sort.Direction.DESC));
     }
 
@@ -49,6 +50,12 @@ public class ApplicationController {
         return applicationService.changeStage(actor, id, request);
     }
 
+    @PutMapping("/applications/{id}/hold")
+    public ApplicationResponse toggleHold(@AuthenticationPrincipal UserPrincipal actor, @PathVariable Long id,
+                                          @Valid @RequestBody HoldRequest request) {
+        return applicationService.toggleHold(actor, id, request);
+    }
+
     @GetMapping("/applications/{id}/history")
     public List<StageHistoryResponse> history(@PathVariable Long id) {
         return applicationService.history(id);
@@ -56,7 +63,8 @@ public class ApplicationController {
 
     @GetMapping("/pipeline")
     public PipelineResponse pipeline(@RequestParam(required = false) Long jobId,
-                                     @RequestParam(required = false) Long recruiterId) {
-        return applicationService.pipeline(jobId, recruiterId);
+                                     @RequestParam(required = false) Long recruiterId,
+                                     @RequestParam(required = false) Boolean onHold) {
+        return applicationService.pipeline(jobId, recruiterId, onHold);
     }
 }

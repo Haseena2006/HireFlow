@@ -10,8 +10,11 @@ import com.hireflow.exception.NotFoundException;
 import com.hireflow.mapper.DtoMapper;
 import com.hireflow.repository.*;
 import com.hireflow.security.UserPrincipal;
+import com.hireflow.service.AuditLogService;
 import com.hireflow.service.InterviewService;
 import com.hireflow.service.NotificationService;
+import com.hireflow.util.SpecUtil;
+import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.Predicate;
 import java.net.URI;
 import java.time.Clock;
@@ -22,7 +25,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -31,7 +34,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-@RequiredArgsConstructor
 public class InterviewServiceImpl implements InterviewService {
 
     private static final long MAX_CALENDAR_DAYS = 62;
@@ -43,16 +45,40 @@ public class InterviewServiceImpl implements InterviewService {
     private final NotificationService notifications;
     private final DtoMapper mapper;
     private final Clock clock;
+    private final AuditLogService auditLogService;
+
+    public InterviewServiceImpl(InterviewRepository interviewRepository, ApplicationRepository applicationRepository,
+                                UserRepository userRepository, FeedbackRepository feedbackRepository,
+                                NotificationService notifications, DtoMapper mapper, Clock clock) {
+        this(interviewRepository, applicationRepository, userRepository, feedbackRepository,
+                notifications, mapper, clock, null);
+    }
+
+    @Autowired
+    public InterviewServiceImpl(InterviewRepository interviewRepository, ApplicationRepository applicationRepository,
+                                UserRepository userRepository, FeedbackRepository feedbackRepository,
+                                NotificationService notifications, DtoMapper mapper, Clock clock,
+                                AuditLogService auditLogService) {
+        this.interviewRepository = interviewRepository;
+        this.applicationRepository = applicationRepository;
+        this.userRepository = userRepository;
+        this.feedbackRepository = feedbackRepository;
+        this.notifications = notifications;
+        this.mapper = mapper;
+        this.clock = clock;
+        this.auditLogService = auditLogService;
+    }
 
     // ------------------------------------------------------------------ queries
 
     @Override
     @Transactional(readOnly = true)
-    public PageResponse<InterviewResponse> list(UserPrincipal actor, InterviewStatus status, Long interviewerId,
-                                                Long candidateId, LocalDate from, LocalDate to, Pageable pageable) {
+    public PageResponse<InterviewResponse> list(UserPrincipal actor, InterviewStatus status, String bucket,
+                                                Long interviewerId, Long candidateId, InterviewRound roundType,
+                                                LocalDate from, LocalDate to, String q, Pageable pageable) {
         Long effectiveInterviewer = actor.isInterviewer() ? actor.getId() : interviewerId;
         Page<Interview> page = interviewRepository.findAll(
-                filter(effectiveInterviewer, status, candidateId, from, to), pageable);
+                filter(effectiveInterviewer, status, bucket, candidateId, roundType, from, to, q), pageable);
         return PageResponse.of(toResponses(page, actor));
     }
 
@@ -66,7 +92,8 @@ public class InterviewServiceImpl implements InterviewService {
             throw new BadRequestException("The calendar range cannot exceed " + MAX_CALENDAR_DAYS + " days");
         }
         Long interviewer = actor.isInterviewer() ? actor.getId() : null;
-        List<Interview> interviews = interviewRepository.findAll(filter(interviewer, null, null, from, to),
+        List<Interview> interviews = interviewRepository.findAll(
+                filter(interviewer, null, null, null, null, from, to, null),
                 Sort.by("interviewDate", "startTime", "id"));
         return toResponses(interviews, actor);
     }
@@ -76,14 +103,12 @@ public class InterviewServiceImpl implements InterviewService {
     public InterviewSummary summary(UserPrincipal actor) {
         Long interviewer = actor.isInterviewer() ? actor.getId() : null;
         LocalDate today = LocalDate.now(clock);
-        long upcoming = interviewRepository.count(scoped(interviewer).and(status(InterviewStatus.SCHEDULED))
-                .and(dateAtLeast(today)));
-        long todayCount = interviewRepository.count(scoped(interviewer).and(status(InterviewStatus.SCHEDULED))
-                .and(dateEquals(today)));
-        long pending = interviewRepository.count(scoped(interviewer).and(status(InterviewStatus.SCHEDULED))
-                .and(dateAtMost(today)));
+        long upcoming = interviewRepository.count(scoped(interviewer).and(activeStatus()).and(dateAtLeast(today)));
+        long todayCount = interviewRepository.count(scoped(interviewer).and(activeStatus()).and(dateEquals(today)));
+        long pending = interviewRepository.count(scoped(interviewer).and(activeStatus()).and(dateAtMost(today)));
         long completed = interviewRepository.count(scoped(interviewer).and(status(InterviewStatus.COMPLETED)));
-        return new InterviewSummary(upcoming, todayCount, pending, completed);
+        long cancelled = interviewRepository.count(scoped(interviewer).and(status(InterviewStatus.CANCELLED)));
+        return new InterviewSummary(upcoming, todayCount, pending, completed, cancelled);
     }
 
     @Override
@@ -120,6 +145,7 @@ public class InterviewServiceImpl implements InterviewService {
         interview.setRoundType(r.roundType());
         applyContact(interview, r.type(), r.meetingLink(), r.location());
         interview.setNotes(blankToNull(r.notes()));
+        interview.setInstructions(blankToNull(r.instructions()));
         interview = interviewRepository.save(interview);
         interviewRepository.flush(); // surface the DB overlap guard immediately
 
@@ -127,6 +153,9 @@ public class InterviewServiceImpl implements InterviewService {
                 "You are interviewing " + application.getCandidate().getFullName() + " for "
                         + application.getJob().getTitle() + " on " + describe(interview),
                 "/app/interviews/" + interview.getId(), "INTERVIEW", interview.getId(), null);
+        audit(actor, "INTERVIEW_SCHEDULED", interview.getId(),
+                "Scheduled " + interview.getRoundType() + " for " + application.getCandidate().getFullName()
+                        + " (" + application.getJob().getTitle() + ") with " + interviewer.getFullName());
         return toResponse(interview, actor);
     }
 
@@ -141,13 +170,24 @@ public class InterviewServiceImpl implements InterviewService {
         validateSlot(r.interviewDate(), r.startTime(), r.endTime());
         assertNoConflict(interviewer.getId(), r.interviewDate(), r.startTime(), r.endTime(), id);
 
+        InterviewType effectiveType = r.type() != null ? r.type() : interview.getType();
+        if (r.roundType() != null) {
+            interview.setRoundType(r.roundType());
+        }
+        interview.setType(effectiveType);
         interview.setInterviewer(interviewer);
         interview.setInterviewDate(r.interviewDate());
         interview.setStartTime(r.startTime());
         interview.setEndTime(r.endTime());
-        applyContact(interview, interview.getType(),
+        applyContact(interview, effectiveType,
                 r.meetingLink() != null ? r.meetingLink() : interview.getMeetingLink(),
                 r.location() != null ? r.location() : interview.getLocation());
+        if (r.notes() != null) {
+            interview.setNotes(blankToNull(r.notes()));
+        }
+        if (r.instructions() != null) {
+            interview.setInstructions(blankToNull(r.instructions()));
+        }
         interview.setRescheduleCount(interview.getRescheduleCount() + 1);
         interviewRepository.flush(); // surface the DB overlap guard immediately
 
@@ -170,6 +210,9 @@ public class InterviewServiceImpl implements InterviewService {
                             + describe(interview) + "." + reason,
                     link, "INTERVIEW", interview.getId(), null);
         }
+        audit(actor, "INTERVIEW_RESCHEDULED", interview.getId(),
+                "Rescheduled interview for " + application.getCandidate().getFullName()
+                        + " to " + describe(interview) + reason);
         return toResponse(interview, actor);
     }
 
@@ -185,6 +228,9 @@ public class InterviewServiceImpl implements InterviewService {
                 "Interview with " + interview.getApplication().getCandidate().getFullName() + " on "
                         + describe(interview) + " was cancelled. Reason: " + r.reason().trim(),
                 "/app/interviews/" + interview.getId(), "INTERVIEW", interview.getId(), null);
+        audit(actor, "INTERVIEW_CANCELLED", interview.getId(),
+                "Cancelled interview for " + interview.getApplication().getCandidate().getFullName()
+                        + " (" + r.reason().trim() + ")");
         return toResponse(interview, actor);
     }
 
@@ -195,7 +241,7 @@ public class InterviewServiceImpl implements InterviewService {
         if (!interview.getInterviewer().getId().equals(actor.getId())) {
             throw new ForbiddenException("Only the assigned interviewer can submit feedback for this interview");
         }
-        if (interview.getStatus() != InterviewStatus.SCHEDULED) {
+        if (interview.getStatus() != InterviewStatus.SCHEDULED && interview.getStatus() != InterviewStatus.RESCHEDULED) {
             throw new ConflictException("Feedback can only be submitted for scheduled interviews");
         }
         if (interview.getInterviewDate().isAfter(LocalDate.now(clock))) {
@@ -231,6 +277,9 @@ public class InterviewServiceImpl implements InterviewService {
                             + application.getCandidate().getFullName() + " (" + application.getJob().getTitle() + ")",
                     "/app/interviews/" + interview.getId(), "INTERVIEW", interview.getId(), null);
         }
+        audit(actor, "FEEDBACK_SUBMITTED", interview.getId(),
+                "Submitted feedback (" + r.recommendation() + ", " + r.overallRating() + "/5) for "
+                        + application.getCandidate().getFullName());
         return mapper.feedback(fb);
     }
 
@@ -256,14 +305,16 @@ public class InterviewServiceImpl implements InterviewService {
     }
 
     private void requireScheduled(Interview interview) {
-        if (interview.getStatus() != InterviewStatus.SCHEDULED) {
+        if (interview.getStatus() != InterviewStatus.SCHEDULED
+                && interview.getStatus() != InterviewStatus.RESCHEDULED) {
             throw new ConflictException("Only scheduled interviews can be changed");
         }
     }
 
     private User resolveInterviewer(Long id) {
         User user = userRepository.findById(id).orElseThrow(() -> new BadRequestException("Interviewer not found"));
-        if (user.getRoleName() != RoleName.INTERVIEWER || !user.isEnabled()) {
+        if (user.getRoleName() != RoleName.INTERVIEWER || !user.isEnabled()
+                || (user.getStatus() != null && user.getStatus() != AccountStatus.APPROVED)) {
             throw new BadRequestException("The selected user is not an active interviewer");
         }
         return user;
@@ -279,9 +330,17 @@ public class InterviewServiceImpl implements InterviewService {
     }
 
     private void assertNoConflict(Long interviewerId, LocalDate date, LocalTime start, LocalTime end, Long excludeId) {
-        if (interviewRepository.existsConflict(interviewerId, date, start, end, InterviewStatus.SCHEDULED, excludeId)) {
+        if (interviewRepository.existsConflict(interviewerId, date, start, end, InterviewStatus.SCHEDULED, excludeId)
+                || interviewRepository.existsConflict(interviewerId, date, start, end,
+                        InterviewStatus.RESCHEDULED, excludeId)) {
             throw new ConflictException("The interviewer already has an interview that overlaps " + start + "-"
                     + end + " on " + date);
+        }
+    }
+
+    private void audit(UserPrincipal actor, String action, Long entityId, String summary) {
+        if (auditLogService != null) {
+            auditLogService.record(actor, action, "INTERVIEW", entityId, summary);
         }
     }
 
@@ -339,8 +398,9 @@ public class InterviewServiceImpl implements InterviewService {
 
     // ------------------------------------------------------------------ specifications
 
-    private Specification<Interview> filter(Long interviewerId, InterviewStatus status, Long candidateId,
-                                            LocalDate from, LocalDate to) {
+    private Specification<Interview> filter(Long interviewerId, InterviewStatus status, String bucket,
+                                            Long candidateId, InterviewRound roundType, LocalDate from, LocalDate to,
+                                            String q) {
         return (root, query, cb) -> {
             List<Predicate> ps = new ArrayList<>();
             if (interviewerId != null) {
@@ -348,15 +408,38 @@ public class InterviewServiceImpl implements InterviewService {
             }
             if (status != null) {
                 ps.add(cb.equal(root.get("status"), status));
+            } else if (SpecUtil.hasText(bucket)) {
+                String b = bucket.trim().toUpperCase();
+                if ("UPCOMING".equals(b)) {
+                    ps.add(root.get("status").in(InterviewStatus.SCHEDULED, InterviewStatus.RESCHEDULED));
+                } else if ("COMPLETED".equals(b)) {
+                    ps.add(cb.equal(root.get("status"), InterviewStatus.COMPLETED));
+                } else if ("CANCELLED".equals(b)) {
+                    ps.add(root.get("status").in(InterviewStatus.CANCELLED, InterviewStatus.NO_SHOW));
+                }
             }
             if (candidateId != null) {
                 ps.add(cb.equal(root.get("application").get("candidate").get("id"), candidateId));
+            }
+            if (roundType != null) {
+                ps.add(cb.equal(root.get("roundType"), roundType));
             }
             if (from != null) {
                 ps.add(cb.greaterThanOrEqualTo(root.get("interviewDate"), from));
             }
             if (to != null) {
                 ps.add(cb.lessThanOrEqualTo(root.get("interviewDate"), to));
+            }
+            if (SpecUtil.hasText(q)) {
+                String like = SpecUtil.contains(q);
+                Join<Interview, Application> appJoin = root.join("application");
+                Join<Application, Candidate> candJoin = appJoin.join("candidate");
+                Join<Application, Job> jobJoin = appJoin.join("job");
+                Join<Interview, User> intJoin = root.join("interviewer");
+                ps.add(cb.or(
+                        cb.like(cb.lower(candJoin.get("fullName")), like, SpecUtil.ESCAPE),
+                        cb.like(cb.lower(jobJoin.get("title")), like, SpecUtil.ESCAPE),
+                        cb.like(cb.lower(intJoin.get("fullName")), like, SpecUtil.ESCAPE)));
             }
             return cb.and(ps.toArray(new Predicate[0]));
         };
@@ -365,6 +448,10 @@ public class InterviewServiceImpl implements InterviewService {
     private Specification<Interview> scoped(Long interviewerId) {
         return (root, query, cb) -> interviewerId == null
                 ? cb.conjunction() : cb.equal(root.get("interviewer").get("id"), interviewerId);
+    }
+
+    private Specification<Interview> activeStatus() {
+        return (root, query, cb) -> root.get("status").in(InterviewStatus.SCHEDULED, InterviewStatus.RESCHEDULED);
     }
 
     private Specification<Interview> status(InterviewStatus s) {

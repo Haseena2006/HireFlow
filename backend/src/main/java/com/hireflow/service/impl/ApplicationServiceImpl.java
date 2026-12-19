@@ -11,6 +11,7 @@ import com.hireflow.mapper.DtoMapper;
 import com.hireflow.repository.*;
 import com.hireflow.security.UserPrincipal;
 import com.hireflow.service.ApplicationService;
+import com.hireflow.service.AuditLogService;
 import com.hireflow.service.NotificationService;
 import com.hireflow.util.SpecUtil;
 import jakarta.persistence.criteria.Join;
@@ -18,7 +19,7 @@ import jakarta.persistence.criteria.Predicate;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.*;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -26,7 +27,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-@RequiredArgsConstructor
 public class ApplicationServiceImpl implements ApplicationService {
 
     private final ApplicationRepository applicationRepository;
@@ -38,6 +38,33 @@ public class ApplicationServiceImpl implements ApplicationService {
     private final NotificationService notifications;
     private final DtoMapper mapper;
     private final Clock clock;
+    private final AuditLogService auditLogService;
+
+    public ApplicationServiceImpl(ApplicationRepository applicationRepository, CandidateRepository candidateRepository,
+                                  JobRepository jobRepository, StageRepository stageRepository,
+                                  StageHistoryRepository historyRepository, UserRepository userRepository,
+                                  NotificationService notifications, DtoMapper mapper, Clock clock) {
+        this(applicationRepository, candidateRepository, jobRepository, stageRepository, historyRepository,
+                userRepository, notifications, mapper, clock, null);
+    }
+
+    @Autowired
+    public ApplicationServiceImpl(ApplicationRepository applicationRepository, CandidateRepository candidateRepository,
+                                  JobRepository jobRepository, StageRepository stageRepository,
+                                  StageHistoryRepository historyRepository, UserRepository userRepository,
+                                  NotificationService notifications, DtoMapper mapper, Clock clock,
+                                  AuditLogService auditLogService) {
+        this.applicationRepository = applicationRepository;
+        this.candidateRepository = candidateRepository;
+        this.jobRepository = jobRepository;
+        this.stageRepository = stageRepository;
+        this.historyRepository = historyRepository;
+        this.userRepository = userRepository;
+        this.notifications = notifications;
+        this.mapper = mapper;
+        this.clock = clock;
+        this.auditLogService = auditLogService;
+    }
 
     @Override
     @Transactional
@@ -74,6 +101,8 @@ public class ApplicationServiceImpl implements ApplicationService {
                     candidate.getFullName() + " applied for " + job.getTitle(),
                     "/app/candidates/" + candidate.getId(), "APPLICATION", application.getId(), null);
         }
+        audit(actor, "APPLICATION_CREATED", application.getId(),
+                candidate.getFullName() + " applied for " + job.getTitle());
         return application;
     }
 
@@ -88,7 +117,8 @@ public class ApplicationServiceImpl implements ApplicationService {
 
     @Override
     @Transactional(readOnly = true)
-    public PageResponse<ApplicationResponse> list(Long jobId, String stageCode, String q, Pageable pageable) {
+    public PageResponse<ApplicationResponse> list(Long jobId, String stageCode, Boolean onHold, String q,
+                                                  Pageable pageable) {
         Specification<Application> spec = (root, query, cb) -> {
             List<Predicate> ps = new ArrayList<>();
             if (jobId != null) {
@@ -97,11 +127,16 @@ public class ApplicationServiceImpl implements ApplicationService {
             if (SpecUtil.hasText(stageCode)) {
                 ps.add(cb.equal(root.get("stage").get("code"), parseStage(stageCode).name()));
             }
+            if (onHold != null) {
+                ps.add(cb.equal(root.get("onHold"), onHold));
+            }
             if (SpecUtil.hasText(q)) {
                 Join<Application, Candidate> c = root.join("candidate");
+                Join<Application, Job> j = root.join("job");
                 String like = SpecUtil.contains(q);
                 ps.add(cb.or(cb.like(cb.lower(c.get("fullName")), like, SpecUtil.ESCAPE),
-                        cb.like(cb.lower(c.get("email")), like, SpecUtil.ESCAPE)));
+                        cb.like(cb.lower(c.get("email")), like, SpecUtil.ESCAPE),
+                        cb.like(cb.lower(j.get("title")), like, SpecUtil.ESCAPE)));
             }
             return cb.and(ps.toArray(new Predicate[0]));
         };
@@ -142,6 +177,11 @@ public class ApplicationServiceImpl implements ApplicationService {
 
         application.setStage(to);
         application.setStageEnteredAt(now);
+        if (StageCode.HIRED.name().equals(to.getCode()) || StageCode.REJECTED.name().equals(to.getCode())) {
+            application.setOnHold(false);
+            application.setHoldReason(null);
+            application.setOnHoldAt(null);
+        }
 
         Job job = application.getJob();
         Long recruiterId = job.getRecruiter().getId();
@@ -151,6 +191,33 @@ public class ApplicationServiceImpl implements ApplicationService {
                             + " (" + job.getTitle() + ")",
                     "/app/candidates/" + application.getCandidate().getId(), "APPLICATION", id, null);
         }
+        audit(actor, "STAGE_CHANGED", id,
+                application.getCandidate().getFullName() + " moved from " + from.getName() + " to " + to.getName()
+                        + " (" + job.getTitle() + ")");
+        return mapper.application(application, true);
+    }
+
+    @Override
+    @Transactional
+    public ApplicationResponse toggleHold(UserPrincipal actor, Long id, HoldRequest request) {
+        Application application = applicationRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException("Application not found"));
+        String code = application.getStage().getCode();
+        if (request.onHold() && (StageCode.HIRED.name().equals(code) || StageCode.REJECTED.name().equals(code))) {
+            throw new ConflictException("Hired or rejected applications cannot be placed on hold");
+        }
+        application.setOnHold(request.onHold());
+        if (request.onHold()) {
+            application.setHoldReason(request.reason() == null || request.reason().isBlank()
+                    ? null : request.reason().trim());
+            application.setOnHoldAt(clock.instant());
+        } else {
+            application.setHoldReason(null);
+            application.setOnHoldAt(null);
+        }
+        audit(actor, request.onHold() ? "APPLICATION_HOLD" : "APPLICATION_RESUMED", id,
+                (request.onHold() ? "Placed on hold: " : "Resumed from hold: ")
+                        + application.getCandidate().getFullName() + " (" + application.getJob().getTitle() + ")");
         return mapper.application(application, true);
     }
 
@@ -165,7 +232,7 @@ public class ApplicationServiceImpl implements ApplicationService {
 
     @Override
     @Transactional(readOnly = true)
-    public PipelineResponse pipeline(Long jobId, Long recruiterId) {
+    public PipelineResponse pipeline(Long jobId, Long recruiterId, Boolean onHold) {
         Specification<Application> spec = (root, query, cb) -> {
             List<Predicate> ps = new ArrayList<>();
             if (jobId != null) {
@@ -173,6 +240,9 @@ public class ApplicationServiceImpl implements ApplicationService {
             }
             if (recruiterId != null) {
                 ps.add(cb.equal(root.get("job").get("recruiter").get("id"), recruiterId));
+            }
+            if (onHold != null) {
+                ps.add(cb.equal(root.get("onHold"), onHold));
             }
             return cb.and(ps.toArray(new Predicate[0]));
         };
@@ -190,6 +260,12 @@ public class ApplicationServiceImpl implements ApplicationService {
             }
         }
         return new PipelineResponse(columns);
+    }
+
+    private void audit(UserPrincipal actor, String action, Long entityId, String summary) {
+        if (auditLogService != null) {
+            auditLogService.record(actor, action, "APPLICATION", entityId, summary);
+        }
     }
 
     private RecruitmentStage stage(String code) {

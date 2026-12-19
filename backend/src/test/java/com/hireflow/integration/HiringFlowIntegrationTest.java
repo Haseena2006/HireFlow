@@ -69,12 +69,18 @@ class HiringFlowIntegrationTest extends IntegrationTestBase {
         mvc.perform(get("/api/candidates/" + candidateId, recruiter))
                 .andExpect(jsonPath("$.currentApplication.stage.code").value("APPLIED"))
                 .andExpect(jsonPath("$.applicationCount").value(1))
-                .andExpect(jsonPath("$.hasResume").value(false));
+                .andExpect(jsonPath("$.hasResume").value(false))
+                .andExpect(jsonPath("$.currentDesignation").value("Software Engineer"))
+                .andExpect(jsonPath("$.previousCompany").value("Acme Corp"))
+                .andExpect(jsonPath("$.githubUrl").value("https://github.com/asha"))
+                .andExpect(jsonPath("$.stageHistories", hasSize(1)));
 
         mvc.perform(put("/api/applications/" + applicationId + "/stage", recruiter, "{\"stage\":\"SCREENING\",\"comment\":\"Phone screen done\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.stage.code").value("SCREENING"));
         mvc.perform(put("/api/applications/" + applicationId + "/stage", recruiter, "{\"stage\":\"SCREENING\"}"))
                 .andExpect(status().isBadRequest());
+        mvc.perform(put("/api/applications/" + applicationId + "/stage", recruiter, "{\"stage\":\"INTERVIEW_SCHEDULED\"}"))
+                .andExpect(status().isBadRequest()); // duplicate stage deactivated
         mvc.perform(put("/api/applications/" + applicationId + "/stage", recruiter, "{\"stage\":\"BOGUS\"}"))
                 .andExpect(status().isBadRequest());
 
@@ -88,10 +94,23 @@ class HiringFlowIntegrationTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$[1].exitedAt").value(nullValue()));
 
         mvc.perform(get("/api/pipeline?jobId=" + jobId, recruiter))
-                .andExpect(jsonPath("$.columns", hasSize(9)))
+                .andExpect(jsonPath("$.columns", hasSize(7)))
                 .andExpect(jsonPath("$.columns[?(@.stage.code=='SCREENING')].count").value(contains(1)))
                 .andExpect(jsonPath("$.columns[?(@.stage.code=='APPLIED')].count").value(contains(0)))
                 .andExpect(jsonPath("$.columns[?(@.stage.code=='SCREENING')].cards[0].candidateName").value(contains("Asha Rao")));
+
+        // Hold status toggles independently of pipeline stages
+        mvc.perform(put("/api/applications/" + applicationId + "/hold", recruiter, "{\"onHold\":true,\"reason\":\"Waiting on client\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.onHold").value(true))
+                .andExpect(jsonPath("$.holdReason").value("Waiting on client"));
+        mvc.perform(get("/api/pipeline?jobId=" + jobId + "&onHold=true", recruiter))
+                .andExpect(jsonPath("$.columns[?(@.stage.code=='SCREENING')].count").value(contains(1)));
+        mvc.perform(get("/api/pipeline?jobId=" + jobId + "&onHold=false", recruiter))
+                .andExpect(jsonPath("$.columns[?(@.stage.code=='SCREENING')].count").value(contains(0)));
+        mvc.perform(put("/api/applications/" + applicationId + "/hold", recruiter, "{\"onHold\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.onHold").value(false));
 
         // persisted in PostgreSQL
         org.junit.jupiter.api.Assertions.assertEquals("SCREENING", jdbc.queryForObject(
@@ -99,7 +118,7 @@ class HiringFlowIntegrationTest extends IntegrationTestBase {
 
         // HIRED is terminal
         mvc.perform(put("/api/applications/" + applicationId + "/stage", recruiter, "{\"stage\":\"HIRED\"}")).andExpect(status().isOk());
-        mvc.perform(put("/api/applications/" + applicationId + "/stage", recruiter, "{\"stage\":\"SELECTED\"}")).andExpect(status().isConflict());
+        mvc.perform(put("/api/applications/" + applicationId + "/stage", recruiter, "{\"stage\":\"INTERVIEW\"}")).andExpect(status().isConflict());
     }
 
     @Test
@@ -152,9 +171,11 @@ class HiringFlowIntegrationTest extends IntegrationTestBase {
     void candidateCanBeEdited() throws Exception {
         long[] ids = candidateWithApplication(recruiter, "asha@example.com", publishedJob(recruiter, "Backend Engineer"));
         mvc.perform(put("/api/candidates/" + ids[0], recruiter,
-                "{\"fullName\":\"Asha R. Rao\",\"email\":\"asha@example.com\",\"skills\":[\"Kotlin\"],\"experienceYears\":5}"))
+                "{\"fullName\":\"Asha R. Rao\",\"email\":\"asha@example.com\",\"skills\":[\"Kotlin\"],\"experienceYears\":5,\"currentDesignation\":\"Senior Engineer\",\"previousCompany\":\"Beta Tech\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.fullName").value("Asha R. Rao"))
-                .andExpect(jsonPath("$.skills", contains("Kotlin")));
+                .andExpect(jsonPath("$.skills", contains("Kotlin")))
+                .andExpect(jsonPath("$.currentDesignation").value("Senior Engineer"))
+                .andExpect(jsonPath("$.previousCompany").value("Beta Tech"));
     }
 
     @Test
@@ -166,9 +187,12 @@ class HiringFlowIntegrationTest extends IntegrationTestBase {
 
         mvc.perform(put("/api/stages/3", admin, "{\"name\":\"Shortlisted\",\"color\":\"#8b5cf6\",\"displayOrder\":3,\"active\":false}"))
                 .andExpect(status().isOk());
-        mvc.perform(get("/api/pipeline", recruiter)).andExpect(jsonPath("$.columns", hasSize(8)));
+        mvc.perform(get("/api/pipeline", recruiter)).andExpect(jsonPath("$.columns", hasSize(6)));
         mvc.perform(put("/api/applications/" + ids[1] + "/stage", recruiter, "{\"stage\":\"SHORTLISTED\"}")).andExpect(status().isBadRequest());
         mvc.perform(put("/api/stages/1", admin, "{\"name\":\"Applied\",\"color\":\"#64748b\",\"displayOrder\":1,\"active\":false}"))
                 .andExpect(status().isBadRequest()); // mandatory stage
+        mvc.perform(get("/api/admin/audit-logs", admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements", greaterThan(0)));
     }
 }

@@ -21,7 +21,8 @@ public class StageServiceImpl implements StageService {
 
     /** Stages the pipeline and analytics depend on; they must stay active. */
     private static final Set<String> MANDATORY = Set.of(
-            StageCode.APPLIED.name(), StageCode.REJECTED.name(), StageCode.HIRED.name());
+            StageCode.APPLIED.name(), StageCode.INTERVIEW.name(),
+            StageCode.REJECTED.name(), StageCode.HIRED.name());
 
     private final StageRepository stageRepository;
     private final DtoMapper mapper;
